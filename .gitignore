@@ -7,12 +7,3 @@
 *.synctex.gz
 *.fls
 *.fdb_latexmk
-
-# LaTeX auxiliares
-*.aux
-*.log
-*.out
-*.toc
-*.synctex.gz
-*.fdb_latexmk
-*.fls
