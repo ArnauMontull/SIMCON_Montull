@@ -1,0 +1,676 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\graphicspath{{figs/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+% ---------- cajas (mismo código de colores que la guía de la P2) ----------
+\newtcolorbox{enunciado}{colback=orange!6,colframe=orange!80!black,title=Lo que pide el enunciado,fonttitle=\bfseries,breakable}
+\newtcolorbox{idea}[1][]{colback=blue!4,colframe=blue!60!black,title={Idea física#1},fonttitle=\bfseries,breakable}
+\newtcolorbox{codigo}[1][]{colback=green!4,colframe=green!45!black,title={Herramienta de código#1},fonttitle=\bfseries,breakable}
+\newtcolorbox{cuidado}{colback=red!4,colframe=red!65!black,title=Cuidado,fonttitle=\bfseries,breakable}
+\newtcolorbox{piensa}{colback=gray!7,colframe=gray!60!black,title=Para pensar (pistas en el apéndice A),fonttitle=\bfseries,breakable}
+\newtcolorbox{turno}{colback=violet!5,colframe=violet!70!black,title=Tu turno,fonttitle=\bfseries,breakable}
+
+\lstset{language=[90]Fortran,basicstyle=\ttfamily\small,keywordstyle=\color{blue!60!black}\bfseries,
+  commentstyle=\color{gray!70!black}\itshape,stringstyle=\color{red!60!black},columns=fullflexible,
+  keepspaces=true,showstringspaces=false,frame=none,breaklines=true,morekeywords={dnint,dfloat,dsqrt,rand,srand,select,case,logical,exit,cycle}}
+\lstdefinestyle{py}{language=Python,morekeywords={as}}
+\lstdefinestyle{sh}{language=bash,keywordstyle=\color{black}}
+
+\title{\textbf{Proyecto SIMCON explicado}\\[4pt]
+\large Monte Carlo de sistemas bidimensionales: Lennard-Jones, discos blandos y discos duros\\[4pt]
+\normalsize Guía de estudio: qué se simula, por qué y con qué herramientas (sin soluciones)}
+\author{Proyecto asignado: MC -- 2D Systems\\ Supervisora: Elvira \quad·\quad Presentación: 18/12/2026}
+\date{Noviembre 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section*{Cómo usar esta guía}
+\addcontentsline{toc}{section}{Cómo usar esta guía}
+
+Esta guía no es el informe ni contiene el código resuelto. Sirve para entender, antes de programar:
+\begin{enumerate}[nosep]
+  \item qué pide cada paso del enunciado,
+  \item la física que hay detrás, con dibujos,
+  \item qué herramientas de código (de tu P3 y de Fortran) vas a usar y dónde,
+  \item cómo saber si lo que sale tiene sentido sin que nadie te dé el número.
+\end{enumerate}
+Todo lo que el enunciado pregunta (las fórmulas en 2D de $P$, $g(r)$, colas, el Metropolis de discos duros\ldots)
+aparece como \emph{pregunta}, nunca como respuesta. Las pistas del apéndice van por niveles: lee solo la primera y vuelve a intentarlo.
+
+\begin{tabular}{@{}ll@{}}
+\textcolor{orange!80!black}{$\blacksquare$} naranja & lo que pide el enunciado, copiado tal cual\\
+\textcolor{blue!60!black}{$\blacksquare$} azul & la idea física que hay que entender\\
+\textcolor{green!45!black}{$\blacksquare$} verde & herramienta de código: qué pieza usar y cómo funciona\\
+\textcolor{red!65!black}{$\blacksquare$} rojo & detalles donde es fácil equivocarse\\
+\textcolor{gray!60!black}{$\blacksquare$} gris & preguntas para pensar (pistas en el apéndice A)\\
+\textcolor{violet!70!black}{$\blacksquare$} morado & lo que te toca escribir a ti\\
+\end{tabular}
+
+\subsection*{Mapa del proyecto}
+Igual que en la P2, no son ejercicios sueltos: es \textbf{un solo programa} (tu \texttt{P3/mcnvt.f90} pasado a 2D)
+al que se le cambia el potencial, más scripts cortos para lanzar series y dibujar.
+
+\begin{center}
+\small\begin{tabular}{@{}clll@{}}
+\toprule
+Paso & Qué hay que hacer & Dónde & Sale\\
+\midrule
+1 & Código MC $NVT$ en 2D con LJ, $N=256$ & \texttt{mc2d.f90} & el programa\\
+2 & Configuración inicial en red cuadrada & \texttt{red\_cuadrada.f90} (o .py) & \texttt{mc-conf.data}\\
+3 & LJ a $T^*=4$, $\rho^*=0.64$: $U^*$, $P^*$, $g(r)$ & \texttt{mc2d.f90} & \texttt{*-mc.dat}\\
+4 & Igual a $T^*=2$ y $T^*=1$, comparar & \texttt{run\_series.py} & una carpeta por $T^*$\\
+5 & Discos blandos (mismo estudio) & \texttt{mc2d.f90}, otro \texttt{ipot} & idem\\
+6 & Discos duros a la misma densidad & \texttt{mc2d.f90}, otro \texttt{ipot} & $g(r)$, $P^*$\\
+-- & Preguntas 1--4, informe y presentación & \texttt{report/}, diapositivas & PDF\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm and 6mm,font=\small,
+  f/.style={draw,rounded corners,fill=orange!10,font=\small\ttfamily,minimum height=7mm},
+  p/.style={draw,rounded corners,fill=green!12,font=\small\ttfamily,minimum height=9mm,thick},
+  o/.style={draw,rounded corners,fill=blue!8,font=\small\ttfamily,minimum height=7mm},
+  >={Stealth}]
+\node[p] (red) {red\_cuadrada};
+\node[f,right=of red] (conf) {mc-conf.data};
+\node[f,below=of conf] (dat) {mc-2d.data};
+\node[p,right=of conf,yshift=-6mm] (mc) {mc2d.exe};
+\node[o,right=of mc,yshift=9mm] (e) {energy-mc.dat};
+\node[o,right=of mc] (pr) {pressure-mc.dat};
+\node[o,right=of mc,yshift=-9mm] (g) {gdr-mc.dat};
+\node[p,below=12mm of pr] (py) {plot\_*.py};
+\draw[->] (red)--(conf); \draw[->] (conf)--(mc); \draw[->] (dat)--(mc);
+\draw[->] (mc)--(e); \draw[->] (mc)--(pr); \draw[->] (mc)--(g);
+\draw[->] (g)--(py);
+\node[font=\scriptsize,align=center,below=1mm of dat] {$T$, $\delta$, ciclos,\\ tipo de potencial};
+\end{tikzpicture}
+\end{center}
+
+\subsection*{Carpetas que te propongo (en \texttt{SIMCON\_MONTULL})}
+\begin{lstlisting}[style=sh]
+codigo/        mc2d.f90, red_cuadrada.f90, mc-2d.data
+runs/LJ_T4/    una carpeta por simulacion (copia de .exe + .data + salidas)
+runs/LJ_T2/ ...
+scripts/       run_series.py, plot_gdr.py, plot_eos.py
+report/        informe (skill simcom-lab-report)
+guia/          esta guia
+\end{lstlisting}
+Las salidas \texttt{*.dat} grandes no se suben a git: se regeneran (regla del \texttt{CLAUDE.md} de SIMCON).
+
+\newpage
+% =====================================================================
+\section{Antes de empezar: las ideas básicas}
+
+\subsection{Qué es Monte Carlo y en qué se diferencia de la P2}
+\begin{idea}
+En la P2 (dinámica molecular) hacías una \textbf{película}: fuerzas, Newton, y los átomos avanzan en el tiempo.
+En Monte Carlo \textbf{no hay tiempo}. Generas una larga lista de \emph{fotos} (configuraciones) de forma que cada foto
+aparezca con la probabilidad que le daría la naturaleza a temperatura $T$, el peso de Boltzmann
+$\propto e^{-U/k_BT}$. Las magnitudes de equilibrio ($U$, $P$, $g(r)$) son promedios sobre esas fotos.
+
+No hace falta calcular fuerzas para moverse (solo energías), y por eso se pueden usar potenciales raros
+como el de discos duros, que es infinito o cero y no tiene una fuerza ``normal''.
+\end{idea}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & MD (P2) & MC (P3 y proyecto)\\
+\midrule
+Qué genera & trayectoria en el tiempo & cadena de configuraciones\\
+Qué necesita & fuerzas & solo diferencias de energía\\
+Ensemble natural & $NVE$ & $NVT$ (fijas $T$ directamente)\\
+Parámetro de ``paso'' & $\Delta t$ & desplazamiento máximo $\delta$\\
+Propiedades dinámicas (VACF, $D$) & sí & no\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Por qué dos dimensiones}
+\begin{idea}
+Hay sistemas que de verdad viven en un plano: átomos adsorbidos sobre una superficie, películas de una sola capa,
+coloides confinados entre dos vidrios. Físicamente es el mismo juego que en 3D, pero todo lo que en 3D era
+``volumen'' ahora es ``área'', y todo lo que dependía del número 3 (de dimensiones) cambia.
+Esa es la clave del proyecto: \textbf{encontrar cada sitio del código donde estaba escondido el 3D}.
+\end{idea}
+
+\subsection{Los tres potenciales}
+\begin{center}\includegraphics[width=\linewidth]{potenciales.png}\end{center}
+
+\begin{idea}[: tres niveles de realismo]
+\begin{itemize}[nosep]
+  \item \textbf{Lennard-Jones}: repulsión muy fuerte de cerca ($r^{-12}$) y atracción suave de lejos ($r^{-6}$). Es el argón de la P2 y la P3.
+  \item \textbf{Disco blando}: te quedas con la parte de LJ que está \emph{a la izquierda del mínimo} y lo subes $\varepsilon$. Más allá no hay nada.
+  \item \textbf{Disco duro}: monedas sobre una mesa. No pueden solaparse y, si no se tocan, no se ven.
+\end{itemize}
+Comparar los tres te dice qué parte de la estructura del líquido viene de la repulsión (el ``tamaño'' de los átomos)
+y qué parte viene de la atracción.
+\end{idea}
+
+\begin{piensa}
+\begin{enumerate}[nosep]
+  \item En el disco blando, ¿por qué el corte está justo en $r=2^{1/6}\sigma$ y no en otro sitio? ¿Qué tiene de especial ese punto en $U_{LJ}$ y en su derivada?
+  \item ¿Qué pasaría en $r=2^{1/6}\sigma$ si \emph{no} se sumara $\varepsilon$? Dibújalo.
+  \item ¿Qué tienen en común el disco blando y el disco duro? ¿En qué se diferencian cerca de $r=\sigma$?
+\end{enumerate}
+(Esto es la pregunta 3 del enunciado.)
+\end{piensa}
+
+\subsection{Unidades reducidas}
+Ya las usaste en la P2 y la P3: distancias en $\sigma$, energías en $\varepsilon$, temperatura en $\varepsilon/k_B$.
+El programa trabaja con números de orden 1 y al final se traduce a unidades reales con los datos del argón
+($\sigma = 3.405$~Å, $\varepsilon/k_B = 119.8$~K, $m = 39.948$~uma).
+
+\begin{cuidado}
+En 2D la densidad no es ``átomos por volumen''. Antes de escribir \texttt{rho = ...} en el código pregúntate
+qué dimensiones tiene $\rho$ en un plano y, por tanto, qué potencia de $\sigma$ la hace adimensional.
+Lo mismo con la presión: en 2D es fuerza por \emph{longitud}. Esto es exactamente la pregunta 2 del enunciado.
+\end{cuidado}
+
+\subsection{Condiciones periódicas e imagen mínima en 2D}
+\begin{center}\includegraphics[width=0.55\linewidth]{imagen_minima.png}\end{center}
+\begin{idea}
+Con 256 átomos casi todos estarían en el borde. Las condiciones periódicas hacen que la caja se repita como
+un mosaico: lo que sale por la derecha entra por la izquierda. Para cada pareja se usa la copia más cercana
+(imagen mínima). En 2D el mosaico es un tablero de $3\times3$ cajas alrededor de la tuya en vez de $3\times3\times3$.
+\end{idea}
+\begin{codigo}[: imagen mínima (ya la tienes en P3)]
+\begin{lstlisting}
+do l = 1, 3                                   ! <- cuantas componentes en 2D?
+   rijl = r(l,js) - r(l,is)
+   rij(l) = rijl - boxlength*dnint(rijl/boxlength)
+   rr2 = rr2 + rij(l)*rij(l)
+end do
+\end{lstlisting}
+\texttt{dnint(x)} redondea al entero más cercano (en doble precisión). Si la separación es mayor que media caja,
+\texttt{dnint} vale $\pm1$ y se resta una caja entera. La línea no sabe en cuántas dimensiones está: funciona igual
+para cada componente.
+\end{codigo}
+
+\newpage
+% =====================================================================
+\section{Paso 1: el código MC en 2D}
+\begin{enunciado}
+1. Write a MC code for a $(N,V,T)$ simulation of a Lennard-Jones (LJ) system in two dimensions. Use $N = 256$ atoms.
+\end{enunciado}
+
+\subsection{El algoritmo de Metropolis, en dibujo}
+\begin{center}\includegraphics[width=\linewidth]{metropolis.png}\end{center}
+\begin{idea}
+Cada intento: eliges una partícula al azar, la desplazas un poco dentro de un cuadrado de lado $\delta$
+(en 3D era un cubo), calculas cuánto cambia la energía y decides:
+\begin{itemize}[nosep]
+\item si la energía baja ($\Delta U<0$), aceptas siempre,
+\item si sube, aceptas con probabilidad $e^{-\Delta U/T^*}$ (curvas de la derecha).
+\end{itemize}
+A $T^*$ alta se aceptan muchos movimientos ``cuesta arriba'' y el sistema está desordenado. A $T^*$ baja casi solo
+se aceptan los que bajan la energía. Un \textbf{ciclo MC} se suele definir como $N$ intentos (uno por partícula de media).
+\end{idea}
+
+\subsection{De tu P3 a 2D: dónde está escondido el 3D}
+Tu \texttt{P3/mcnvt.f90} ya hace todo el Metropolis $NVT$ con LJ. El trabajo de este paso es encontrar cada sitio que
+asume tres dimensiones. Hay dos tipos:
+\begin{enumerate}[nosep]
+  \item \textbf{Mecánicos}: tamaños de vectores y bucles. Basta con cambiar 3 por 2.
+  \item \textbf{Físicos}: fórmulas que salen de integrar en 3D. Hay que \emph{rederivarlas} (son las preguntas del enunciado).
+\end{enumerate}
+
+\begin{codigo}[: buscar el 3D con grep]
+\begin{lstlisting}[style=sh]
+grep -nE "\(3|, *3\)|1, *3|\*\*3|3\.d0|4\.d0/3|pi" mcnvt.f90
+\end{lstlisting}
+Recorre cada línea que salga y clasifícala en tu tabla:
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Sección de \texttt{mcnvt.f90} & Qué contiene & ¿Mecánico o físico?\\
+\midrule
+\texttt{dimension r(3,1000)}, \texttt{rij(3)}, \texttt{rold(3)}\ldots & tamaños & \ldots\\
+\texttt{do l = 1, 3} (lectura, \texttt{reduced}, \texttt{mcmove}, \texttt{lj}) & bucles & \ldots\\
+\texttt{rho = natoms/boxlength**3} & densidad & \ldots\\
+\texttt{etail}, \texttt{ptail} & correcciones de cola & \ldots\\
+\texttt{vir/(3.d0*boxlength**3)} en \texttt{sample} & presión & \ldots\\
+\texttt{vb}, \texttt{nid} en la sección 6 & normalización de $g(r)$ & \ldots\\
+\texttt{write(11,*) (r(l,is)*sigma, l=1,3)} & salida & \ldots\\
+\bottomrule
+\end{tabular}
+\end{center}
+Rellena la última columna tú. Las que sean físicas, no las toques hasta haber hecho las preguntas de la sección 4.
+\end{codigo}
+
+\begin{codigo}[: Fortran que vas a necesitar]
+\begin{lstlisting}
+implicit double precision(a-h,o-z)   ! variables a-h y o-z: reales dobles
+                                     ! variables i-n: ENTERAS (cuidado!)
+parameter (nhis = 500)               ! constante en tiempo de compilacion
+dimension r(2,1000)                  ! array 2 x 1000 (componente, atomo)
+call srand(12345)                    ! semilla del generador
+x = rand()                           ! uniforme en [0,1)
+dfloat(n)                            ! entero -> doble
+mod(icycl, nsamp) .eq. 0             ! "cada nsamp ciclos"
+\end{lstlisting}
+\end{codigo}
+
+\begin{cuidado}
+\begin{itemize}[nosep]
+  \item Con \texttt{implicit double precision(a-h,o-z)}, una variable que llames \texttt{nid} o \texttt{nbin} sería
+  \textbf{entera} sin avisar. En P3 tuviste que declarar \texttt{double precision nid}. Revisa cada nombre nuevo.
+  \item El mismo valor de $\delta$ no vale para todas las $T^*$: ajústalo para una aceptación razonable (como en la P3).
+  \item Si cambias \texttt{r(3,...)} a \texttt{r(2,...)} en el programa principal, tiene que cambiar en \textbf{todas} las
+  subrutinas. Fortran 77/90 con \texttt{dimension} no comprueba que coincidan. Compila con
+  \texttt{-fcheck=bounds -Wall} mientras depuras.
+  \item \texttt{rand()} devuelve real simple. \texttt{(rand()-0.5)*deltax} mezcla precisiones: funciona, pero sé consciente.
+\end{itemize}
+\end{cuidado}
+
+\begin{turno}
+\begin{enumerate}[nosep]
+  \item Copia \texttt{P3/mcnvt.f90} a \texttt{codigo/mc2d.f90} y haz un commit tal cual (así ves luego el diff 3D$\to$2D).
+  \item Cambia solo lo mecánico. Compila. Comprueba que lee un fichero de posiciones de 2 columnas.
+  \item Deja marcadas con \texttt{! TODO 2D} las líneas físicas.
+\end{enumerate}
+\end{turno}
+
+\newpage
+% =====================================================================
+\section{Paso 2: la configuración inicial en red cuadrada}
+\begin{enunciado}
+2. Create an initial set-up of positions from the sites of a square lattice.
+\end{enunciado}
+\begin{center}\includegraphics[width=0.62\linewidth]{red_cuadrada.png}\end{center}
+
+\begin{idea}
+Si colocaras los 256 átomos al azar, algunos quedarían casi encima de otros y la energía LJ sería astronómica
+($r^{-12}$). Una red perfecta garantiza que nadie se solapa. Después el Monte Carlo la ``derrite'' (o no, según $T^*$)
+y por eso hay que descartar el principio de la simulación.
+\end{idea}
+
+\begin{piensa}
+\begin{enumerate}[nosep]
+  \item ¿Por qué $N=256$ es un número cómodo para una red cuadrada? ¿Cuántos átomos por lado?
+  \item Dado $\rho^*$ y $N$, ¿cuánto mide la caja $L^*$? ¿Y la separación $a^*$ entre vecinos?
+  \item ¿Por qué conviene desplazar la red media separación ($a/2$) respecto al borde?
+  \item Con tu $a^*$, ¿los átomos empiezan más cerca o más lejos que el mínimo de LJ ($2^{1/6}\approx1.12$)? ¿Qué esperas que pase al arrancar?
+\end{enumerate}
+\end{piensa}
+
+\begin{codigo}[: esqueleto con huecos]
+En P3 usabas \texttt{write\_fcc}. Aquí es más sencillo: dos bucles anidados.
+\begin{lstlisting}
+nlado = ____                     ! atomos por lado
+a     = ____                     ! separacion en Angstrom (el fichero va en A!)
+is = 0
+do i = 0, nlado-1
+   do j = 0, nlado-1
+      is = is + 1
+      r(1,is) = ____
+      r(2,is) = ____
+   end do
+end do
+open(2, file='mc-conf.data', status='unknown')
+do is = 1, natoms
+   write(2,*) r(1,is), r(2,is)
+end do
+write(2,*) boxlength            ! ultima linea: el lado de la caja
+close(2)
+\end{lstlisting}
+\end{codigo}
+
+\begin{codigo}[: comprobarlo a ojo en Python]
+\begin{lstlisting}[style=py]
+import numpy as np, matplotlib.pyplot as plt
+d = np.loadtxt("mc-conf.data", max_rows=256)   # la ultima fila es L
+plt.scatter(d[:, 0], d[:, 1], s=10); plt.gca().set_aspect("equal"); plt.show()
+\end{lstlisting}
+Usa el mismo script con \texttt{newconf.data} al final de cada simulación: ver la foto final es la mejor forma
+de entender qué fase tienes.
+\end{codigo}
+
+\begin{cuidado}
+El programa lee posiciones en \textbf{Å} y la subrutina \texttt{reduced} divide entre $\sigma$. Si escribes la red ya en
+unidades reducidas, todo queda $3.405$ veces más pequeño y la densidad sale mal sin dar ningún error.
+\end{cuidado}
+
+\newpage
+% =====================================================================
+\section{Paso 3: LJ a $T^*=4.0$, $\rho^*=0.64$}
+\begin{enunciado}
+3. Run a MC simulation for argon at $T^*=4.0$ and $\rho^*= 0.64$. Compute the interaction energy $U^*$, the pressure $P^*$,
+and the radial distribution functions $g(r)$.
+\end{enunciado}
+
+\subsection{Energía y correcciones de cola}
+\begin{idea}
+$U$ es la suma de $U_{LJ}(r_{ij})$ sobre todas las parejas, con el potencial cortado en $r_c$. Lo que pierdes al cortar
+(la ``cola'') se estima suponiendo que más allá de $r_c$ los átomos están repartidos uniformemente ($g=1$):
+se cuenta cuántos vecinos hay en cada anillo lejano y se integra su energía.
+\end{idea}
+\begin{piensa}
+\begin{enumerate}[nosep]
+\item En 3D el número de vecinos entre $r$ y $r+dr$ es $\rho\,4\pi r^2dr$. ¿Cuál es el equivalente en un plano?
+\item Con eso, reescribe la integral de la cola de energía y haz la integral de $r^{-12}$ y $r^{-6}$ en 2D.
+\item La cola de LJ en 2D decae más rápido o más despacio que en 3D? ¿Importa más o menos el corte?
+\end{enumerate}
+\end{piensa}
+
+\subsection{Presión: el virial}
+\begin{idea}
+La presión tiene dos partes: la del gas ideal (los átomos chocando con las ``paredes'' por moverse) y la de las fuerzas
+entre parejas, que empujan hacia fuera si son repulsivas y tiran hacia dentro si son atractivas. La segunda es el
+\emph{virial}: una suma de $\vec r_{ij}\cdot\vec F_{ij}$ sobre parejas. En MC no hay velocidades, pero el término ideal
+se escribe con $\rho$ y $T$.
+\end{idea}
+\begin{piensa}
+\begin{enumerate}[nosep]
+\item En \texttt{sample} de P3 aparece \texttt{vir/(3.d0*boxlength**3)}. ¿De dónde sale el 3 y de dónde el \texttt{**3}? ¿Son el mismo 3 por el mismo motivo?
+\item Escribe la expresión de $P$ en 2D (pregunta 1 del enunciado). Comprueba las unidades: fuerza/longitud.
+\item ¿La presión de cola en 2D sale de la misma idea que la energía de cola?
+\end{enumerate}
+\end{piensa}
+
+\subsection{La función de distribución radial $g(r)$}
+\begin{center}\includegraphics[width=0.55\linewidth]{anillo_gdr.png}\end{center}
+\begin{idea}
+Siéntate en un átomo y cuenta cuántos vecinos hay a distancia entre $r$ y $r+\Delta r$. Divide por los que habría
+si el sistema fuera un gas ideal con la misma densidad. Eso es $g(r)$:
+\begin{itemize}[nosep]
+  \item $g=0$ donde los átomos no caben (dentro del ``núcleo'' repulsivo),
+  \item picos donde se acumulan las capas de vecinos,
+  \item $g\to1$ lejos, porque ahí ya no hay correlación.
+\end{itemize}
+Es la ``huella'' de la estructura: gas, líquido o sólido se distinguen a simple vista.
+\end{idea}
+\begin{codigo}[: el histograma de P3 (lo reutilizas)]
+Dentro de \texttt{lj}, cada pareja suma 2 al bin de su distancia (una vez por cada átomo de la pareja):
+\begin{lstlisting}
+if (rr .lt. boxlength/2.d0) then
+   ig = int(rr/delg) + 1
+   if (ig .ge. 1 .and. ig .le. nhis) g(ig) = g(ig) + 2.d0
+end if
+\end{lstlisting}
+Y al final se normaliza por número de muestras, de átomos y por \texttt{nid}, los vecinos que tendría un gas ideal en ese bin:
+\begin{lstlisting}
+vb  = (dfloat(j)**3 - dfloat(j-1)**3)*delg**3     ! TODO 2D
+nid = (4.d0/3.d0)*pi*vb*rho                        ! TODO 2D
+g(j) = g(j)/(dfloat(nsamples)*dfloat(natoms)*nid)
+\end{lstlisting}
+\end{codigo}
+\begin{piensa}
+\begin{enumerate}[nosep]
+\item ¿Qué figura geométrica es un bin en 2D? ¿Cuál es su área entre $(j-1)\Delta r$ y $j\Delta r$?
+\item ¿Por qué el histograma solo llega a $L/2$?
+\item Si te equivocas en la normalización, ¿a qué valor tiende $g(r)$ lejos? Usa eso como test.
+\end{enumerate}
+\end{piensa}
+
+\subsection{Equilibrado, promedios y errores}
+\begin{center}\includegraphics[width=0.8\linewidth]{equilibrado.png}\end{center}
+\begin{idea}
+La red inicial no es un estado de equilibrio a $T^*=4$. Las primeras muestras ``recuerdan'' la red y hay que tirarlas.
+Solo cuando $U^*$ y $P^*$ oscilan alrededor de un valor fijo empiezas a promediar.
+\end{idea}
+\begin{cuidado}
+\begin{itemize}[nosep]
+\item En P3 los acumuladores \texttt{sumu}, \texttt{sump} y el histograma empiezan en el ciclo 1. Decide tú un
+número de ciclos de equilibrado y no acumules antes (por ejemplo un segundo parámetro en el \texttt{.data}).
+\item La desviación \texttt{sqrt(<x\textasciicircum2>-<x>\textasciicircum2)} es la anchura de las fluctuaciones, no el error del promedio.
+Muestras seguidas están correlacionadas. Si quieres barras de error, la herramienta es la \emph{media por bloques}.
+\end{itemize}
+\end{cuidado}
+
+\subsection{Con qué comparar}
+El enunciado da esta figura (LJ 2D, tres temperaturas). Tu objetivo es reproducirla:
+\begin{center}\includegraphics[width=0.5\linewidth]{referencia_enunciado.png}\end{center}
+
+\begin{codigo}[: dibujar $g(r)$]
+\begin{lstlisting}[style=py]
+import numpy as np, matplotlib.pyplot as plt
+for T in ["4", "2", "1"]:
+    r, g = np.loadtxt(f"runs/LJ_T{T}/gdr-mc.dat", unpack=True)
+    plt.plot(r, g, label=f"T* = {T}")
+plt.axhline(1, color="gray", lw=0.8); plt.xlabel("r/sigma"); plt.ylabel("g(r)")
+plt.xlim(0, 5); plt.legend(); plt.savefig("figs/gdr_LJ.pdf")
+\end{lstlisting}
+\end{codigo}
+
+\begin{turno}
+Resuelve los \texttt{TODO 2D} (densidad, colas, virial, normalización de $g$) con lo que hayas derivado en las preguntas.
+Escribe las fórmulas en un papel \textbf{antes} de tocar el código. Lanza $T^*=4$ y compara con la figura.
+\end{turno}
+
+\newpage
+% =====================================================================
+\section{Paso 4: bajar la temperatura}
+\begin{enunciado}
+4. Repeat the simulation for the temperatures $T^*= 2.0$ and $T^*=1.0$, and compare with the previous results.
+\end{enunciado}
+\begin{piensa}
+\begin{enumerate}[nosep]
+\item Mira la figura del enunciado: ¿qué les pasa a la altura y a la anchura del primer pico al bajar $T^*$? ¿Por qué?
+\item ¿Qué esperas que pase con $U^*$ al bajar $T^*$? ¿Y con la contribución ideal $\rho^*T^*$ a la presión?
+\item Con el mismo $\delta$, ¿la aceptación sube o baja al enfriar? ¿Qué harás?
+\item ¿Hace falta el mismo número de ciclos a $T^*=1$ que a $T^*=4$?
+\end{enumerate}
+\end{piensa}
+
+\begin{codigo}[: lanzar una serie sin hacerlo a mano]
+En \texttt{P3/run\_series.py} ya tienes la idea: por cada caso, crear su carpeta, copiar el ejecutable y la
+configuración, escribir el \texttt{.data} y ejecutar.
+\begin{lstlisting}[style=py]
+import shutil, subprocess
+from pathlib import Path
+CASOS = {"LJ_T4": dict(T=4.0, delta=...), "LJ_T2": dict(T=2.0, delta=...),
+         "LJ_T1": dict(T=1.0, delta=...)}
+for nombre, c in CASOS.items():
+    d = Path("runs") / nombre
+    d.mkdir(parents=True, exist_ok=True)
+    for f in ["codigo/mc2d.exe", "mc-conf.data"]:
+        shutil.copy(f, d)
+    (d / "mc-2d.data").write_text(...)          # mismo formato que mc-lj.data
+    subprocess.run([str(d / "mc2d.exe")], check=True)
+\end{lstlisting}
+Como el programa incluye \texttt{chdir\_to\_code.inc}, cada \texttt{.exe} trabaja en su carpeta y no se pisan las salidas.
+\end{codigo}
+
+\begin{cuidado}
+\texttt{tref} en el \texttt{.data} va en \textbf{kelvin}: el programa divide por $\varepsilon/k_B$. Si pones directamente
+$T^*$ simularás a una temperatura absurda.
+\end{cuidado}
+
+% =====================================================================
+\section{Paso 5: discos blandos}
+\begin{enunciado}
+5. Repeat the same study for a system of soft disks, with an interaction potential given by
+$U_{sd}(r) = U_{LJ}(r) + \varepsilon$ for $0 < r \le 2^{1/6}\sigma$, and $0$ for $r > 2^{1/6}\sigma$.
+\end{enunciado}
+
+\begin{idea}
+Mismas $T^*$, misma $\rho^*$, mismo código. Solo cambia la función que da la energía de una pareja. Al quitar la
+atracción, comparas dos sistemas que tienen \emph{casi el mismo tamaño} de átomo pero distinta ``pegajosidad''.
+\end{idea}
+
+\begin{codigo}[: elegir el potencial desde el \texttt{.data}]
+En lugar de tener tres programas, añade una línea más al fichero de entrada (\texttt{ipot = 1, 2, 3}) y decide dentro
+de la subrutina que calcula la energía de una pareja:
+\begin{lstlisting}
+select case (ipot)
+case (1)        ! Lennard-Jones cortado en rc
+   ...
+case (2)        ! disco blando
+   ...
+case (3)        ! disco duro
+   ...
+end select
+\end{lstlisting}
+\texttt{ipot} empieza por \texttt{i}: con el \texttt{implicit} de siempre ya es entero. Hay que pasarlo como
+argumento a todas las subrutinas que lo usen (o meterlo en un \texttt{common}/\texttt{module}).
+\end{codigo}
+
+\begin{piensa}
+\begin{enumerate}[nosep]
+\item ¿Hace falta corrección de cola para el disco blando? ¿Por qué?
+\item ¿Qué $r_c$ usa el disco blando? ¿Puedes reutilizar la variable \texttt{rc}?
+\item ¿La fórmula del virial sigue sirviendo? (¿La fuerza es continua?)
+\item ¿Qué cambiará más respecto al LJ, el primer pico de $g(r)$ o la presión? Predícelo antes de simular.
+\end{enumerate}
+\end{piensa}
+
+\newpage
+% =====================================================================
+\section{Paso 6: discos duros}
+\begin{enunciado}
+6. Run a MC simulation for a system of hard disks at the same density. $U_{hd}(r)=\infty$ for $0 < r \le \sigma$, $0$ for $r>\sigma$.
+\end{enunciado}
+\begin{center}\includegraphics[width=0.7\linewidth]{discos_duros.png}\end{center}
+
+\begin{piensa}
+Esta es la pregunta 4 del enunciado (describir el Metropolis para discos duros):
+\begin{enumerate}[nosep]
+\item ¿Cuánto vale $\Delta U$ en cada uno de los dos casos del dibujo? ¿Y $e^{-\beta\Delta U}$?
+\item Entonces, ¿hace falta calcular exponenciales? ¿Hace falta sumar energías?
+\item ¿Pinta algo la temperatura en un sistema de discos duros? ¿Qué parámetro sí importa?
+\item ¿Puedes dejar de mirar vecinos en cuanto encuentras \emph{un} solape? ¿Por qué eso acelera mucho el código?
+\item ¿Tu red cuadrada inicial es válida (ningún solape) con la $a^*$ que calculaste?
+\end{enumerate}
+\end{piensa}
+
+\begin{codigo}[: salir de un bucle en cuanto pasa algo]
+\begin{lstlisting}
+logical solapa
+solapa = .false.
+do js = 1, natoms
+   if (js .eq. io) cycle          ! saltar a la siguiente iteracion
+   ! ... distancia con imagen minima ...
+   if (____) then
+      solapa = .true.
+      exit                        ! salir del bucle
+   end if
+end do
+\end{lstlisting}
+\texttt{cycle} salta al siguiente \texttt{js}, \texttt{exit} sale del \texttt{do} entero. Una función \texttt{logical}
+que devuelva si hay solape deja el \texttt{mcmove} muy limpio.
+\end{codigo}
+
+\begin{cuidado}
+\textbf{La presión de discos duros no sale del virial normal.} La fuerza es cero en todas partes salvo justo en el
+contacto, donde es infinita, y en una simulación nunca tienes dos discos ``justo en contacto''. Hay que sacarla por
+otra vía. Pista: mira qué información tiene $g(r)$ justo al lado de $r=\sigma$ (apéndice A, nivel 2).
+\end{cuidado}
+
+\begin{turno}
+Ejecuta discos duros a $\rho^*=0.64$. Dibuja su $g(r)$ junto a las de LJ y disco blando a una misma $T^*$. Mira la
+foto final (\texttt{newconf.data}) y compárala con la de LJ a $T^*=1$.
+\end{turno}
+
+% =====================================================================
+\section{Herramientas transversales}
+\begin{codigo}[: compilar y depurar]
+\begin{lstlisting}[style=sh]
+# depurando (lento, pero avisa de indices fuera de rango)
+gfortran -static -Wall -fcheck=bounds -g mc2d.f90 -o mc2d.exe
+# produccion
+gfortran -static -O3 mc2d.f90 -o mc2d.exe
+\end{lstlisting}
+Recuerda \texttt{INCLUDE '../chdir\_to\_code.inc'}: ajusta la ruta relativa a donde esté \texttt{chdir\_to\_code.inc}
+respecto a tu \texttt{.f90} (está en la raíz de \texttt{SIMCON}).
+\end{codigo}
+
+\begin{codigo}[: cuánto va a tardar]
+Cada intento MC recorre los $N-1$ otros átomos: coste $\propto N$. Un ciclo ($N$ intentos) $\propto N^2$. Lanza primero
+una simulación corta, mide con \texttt{time ./mc2d.exe} y extrapola antes de lanzar millones de pasos. Para series largas,
+la ventana de progreso de LIFE OS (\texttt{scripts\textbackslash progreso.py}) te evita mirar la terminal.
+\end{codigo}
+
+\begin{codigo}[: git]
+Un commit por paso que funcione (``2D mecánico'', ``red cuadrada'', ``TODO 2D resueltos'', ``soft disks''\ldots).
+Así puedes volver atrás si al meter los discos duros se rompe el LJ, y en el informe puedes enseñar el diff 3D$\to$2D.
+\end{codigo}
+
+\begin{codigo}[: informe]
+Skill \texttt{simcom-lab-report} de \texttt{SIMCON/.cursor/skills} (plantilla LaTeX y \texttt{lint\_report.py}), como en la P3.
+\end{codigo}
+
+% =====================================================================
+\section{Calendario hasta el 18/12}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Fechas & Objetivo & Listo cuando\\
+\midrule
+27--30/11 & Pasos 1 y 2: código 2D mecánico + red cuadrada & compila y dibuja la red bien\\
+1--5/12 & Paso 3: \texttt{TODO 2D} resueltos, $T^*=4$ & $g\to1$ lejos y se parece a la figura\\
+6--8/12 & Paso 4: $T^*=2$ y $1$ & las tres $g(r)$ superpuestas\\
+9--11/12 & Pasos 5 y 6: discos blandos y duros & ningún solape en discos duros\\
+12--15/12 & Preguntas 1--4 e informe & PDF compilado y lint limpio\\
+16--17/12 & Diapositivas y ensayo & presentación cronometrada\\
+18/12 & Presentación (Elvira) & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\appendix
+% =====================================================================
+\section{Pistas por niveles (no respuestas)}
+Lee solo el nivel 1. Si en 10 minutos no avanzas, pasa al 2.
+
+\textbf{Densidad y unidades (pregunta 2).}
+Nivel 1: $\rho=N/\text{(lo que mide tu caja)}$. Nivel 2: haz análisis dimensional: ¿qué combinación de $\sigma$, $\varepsilon$
+(y $k_B$) tiene las unidades de una presión 2D (energía/área)?
+
+\textbf{Vecinos en un anillo (colas y $g(r)$).}
+Nivel 1: dibuja el anillo de la figura y desenróllalo en un rectángulo. Nivel 2: el área de un anillo fino es
+(perímetro)$\times$(grosor), y la de un bin finito es la diferencia de áreas de dos círculos.
+
+\textbf{Colas.}
+Nivel 1: misma estructura que en 3D, solo cambia el elemento de ``volumen''. Nivel 2: integra $r^{-n}\cdot r$ y no $r^{-n}\cdot r^2$, y comprueba
+el signo (la cola de energía de LJ es negativa).
+
+\textbf{Virial (pregunta 1).}
+Nivel 1: en P3, el 3 de \texttt{3.d0} y el de \texttt{**3} vienen de sitios distintos. Uno es el número de dimensiones,
+el otro es cómo se calcula el volumen. Nivel 2: el teorema del virial en $d$ dimensiones reparte
+$\langle\sum\vec r\cdot\vec F\rangle$ entre $d$ direcciones.
+
+\textbf{Discos duros, Metropolis (pregunta 4).}
+Nivel 1: $e^{-\infty}=0$ y $e^{0}=1$. Nivel 2: el ``Metropolis'' se reduce a una comprobación geométrica.
+
+\textbf{Discos duros, presión.}
+Nivel 1: la presión de discos duros solo depende de cuántas parejas están \emph{a punto de chocar}.
+Nivel 2: busca en los apuntes (o en Frenkel \& Smit) la relación entre la presión de esferas/discos duros y el valor de
+contacto $g(\sigma^+)$. Para estimar $g(\sigma^+)$ tendrás que extrapolar los primeros bins de tu histograma hacia $r=\sigma$.
+
+% =====================================================================
+\section{¿Está bien? Comprobaciones sin saber el resultado}
+\begin{itemize}[nosep]
+  \item $g(r)\approx0$ para $r\lesssim0.9\sigma$ (LJ y blando) y exactamente $0$ para $r<\sigma$ (duros).
+  \item $g(r)\to1$ lejos. Si tiende a otro número, la normalización (o la densidad) está mal.
+  \item Aceptación ni cercana a 0 ni a 1. Ajusta $\delta$.
+  \item $U^*/N$ y $P^*$ llegan a una meseta. Si siguen bajando, más ciclos.
+  \item A $T^*$ muy alta y densidad muy baja, $P^*\approx\rho^*T^*$ (gas ideal). Haz una prueba rápida así.
+  \item Discos duros: escribe un chequeo que cuente solapes en \texttt{newconf.data}. Tiene que dar cero.
+  \item Dos semillas distintas tienen que dar promedios compatibles.
+  \item La foto final dibujada con Python tiene sentido para la fase que esperas.
+\end{itemize}
+
+\end{document}
