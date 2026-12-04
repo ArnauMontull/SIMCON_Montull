@@ -4,7 +4,7 @@
 !          through a truncated Lennard-Jones potential at 2.5 sigma.
 !          Metropolis algorithm.
 !*****************************************************************************
-program mcnvt
+program mc2D
   implicit double precision(a-h,o-z)
   double precision nid
 
@@ -13,7 +13,7 @@ program mcnvt
   parameter (nhis = 500)
   dimension g(nhis)
 
-  INCLUDE '../chdir_to_code.inc'
+  INCLUDE 'chdir_to_code.inc'
 
   ! 2. Reading data and computing related quantities
   open(1, file='mc-lj.data', status='old')
@@ -46,10 +46,10 @@ program mcnvt
   pi = 4.d0*datan(1.d0)
   delg = boxlength/(2.d0*dfloat(nhis))
   rho = dfloat(natoms)/boxlength**2
-  etail = (8.d0*pi/3.d0)*rho*dfloat(natoms)* &
-          (1.d0/(3.d0*rc**9) - 1.d0/rc**2)
-  ptail = (16.d0*pi/3.d0)*rho**2* &
-          (2.d0/(3.d0*rc**9) - 1.d0/rc**2)
+  etail = pi*rho*dfloat(natoms)* &
+          (2.d0/(5.d0*rc**10) - 1.d0/rc**4)
+  ptail = pi*rho**2* &
+          (12.d0/(5.d0*rc**10) - 3.d0/rc**4)
   do j = 1, nhis
      g(j) = 0.d0
   end do
@@ -101,7 +101,7 @@ program mcnvt
   do j = 1, nhis
      rr = delg*(dfloat(j) - 0.5d0)
      vb = (dfloat(j)**2 - dfloat(j-1)**2)*delg**2
-     nid = (4.d0/3.d0)*pi*vb*rho
+     nid = pi*vb*rho
      g(j) = g(j)/(dfloat(nsamples)*dfloat(natoms)*nid)
      write(12,*) rr, g(j)
   end do
@@ -116,7 +116,7 @@ program mcnvt
   close(11)
 
   stop
-end program mcnvt
+end program mc2D
 
 !*********************************************************
 !              subroutine reduced
@@ -161,7 +161,7 @@ subroutine sample(natoms, r, boxlength, rc, rho, temp, etail, ptail, &
   end do
 
   upot = upot + etail
-  press = rho*temp + vir/(3.d0*boxlength**2) + ptail
+  press = rho*temp + vir/(2.d0*boxlength**2) + ptail
 
   return
 end subroutine sample
