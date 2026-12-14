@@ -7,3 +7,7 @@
 *.synctex.gz
 *.fls
 *.fdb_latexmk
+__pycache__/
+runs_deep/E*/
+runs_deep/_*/
+presentacion/preview_slides/

@@ -1,5 +1,7 @@
 """Genera todos los recursos de la presentacion en assets/.
 Uso: python assets.py [bg plots eq video copy]   (sin argumentos: todo)"""
+import csv
+import json
 import shutil
 import subprocess
 import sys
@@ -17,9 +19,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 A = HERE / "assets"
 A.mkdir(exist_ok=True)
+DEEP = ROOT / "runs_deep"
 L, N = 20.0, 256
-LJ_C, WCA_C, HD_C = "#338ced", "#e76624", "#00a888"
-TEMP_C = {1: "#338ced", 2: "#9887ef", 4: "#eb6263"}
+SIGMA = 3.405
+LJ_C, WCA_C, HD_C = "#1d4ed8", "#ea580c", "#059669"
+TEMP_C = {1: "#1d4ed8", 2: "#7c3aed", 4: "#dc2626"}
+INK, GRID_C = "#0f172a", "#cbd5e1"
 rng = np.random.default_rng(7)
 
 
@@ -205,115 +210,468 @@ def backgrounds():
     bg_plain()
 
 
+# ---------------------------------------------------------------- datos deep
+def load_deep_metrics():
+    p = DEEP / "analysis_metrics.json"
+    if not p.exists():
+        return []
+    return json.loads(p.read_text(encoding="utf-8")).get("runs", [])
+
+
+def find_run(runs, prefix):
+    norm = prefix.replace("/", "\\")
+    for r in runs:
+        if r["run_path"].replace("/", "\\") == norm:
+            return r
+    return None
+
+
+def filter_runs(runs, prefix):
+    norm = prefix.replace("/", "\\")
+    return [r for r in runs if r["run_path"].replace("/", "\\").startswith(norm)]
+
+
+def deep_gdr(run_rec):
+    return np.loadtxt(DEEP / run_rec["run_path"] / "gdr-mc.dat", unpack=True)
+
+
+def load_conf_reduced(run_dir):
+    lines = (run_dir / "newconf.data").read_text(encoding="utf-8").splitlines()
+    box = float(lines[-1].strip()) / SIGMA
+    pts = np.loadtxt(lines[:-1]) / SIGMA
+    return pts % box, box
+
+
+def compute_psi6_global(pts, box):
+    n = len(pts)
+    psi = np.empty(n, dtype=complex)
+    for i in range(n):
+        dx = pts[:, 0] - pts[i, 0]
+        dy = pts[:, 1] - pts[i, 1]
+        dx -= box * np.round(dx / box)
+        dy -= box * np.round(dy / box)
+        d = np.hypot(dx, dy)
+        d[i] = 1e9
+        nn = np.argsort(d)[:6]
+        ang = np.arctan2(dy[nn], dx[nn])
+        psi[i] = np.mean(np.exp(1j * 6.0 * ang))
+    return float(np.abs(np.mean(psi)))
+
+
 # ---------------------------------------------------------------- graficas
 def style():
     names = {f.name for f in font_manager.fontManager.ttflist}
     plt.rcParams.update({
-        "font.family": "Segoe UI" if "Segoe UI" in names else "DejaVu Sans", "font.size": 18,
-        "text.color": "white", "axes.labelcolor": "white", "xtick.color": "white", "ytick.color": "white",
-        "axes.edgecolor": "white", "axes.linewidth": 1.0, "axes.facecolor": "none", "figure.facecolor": "none",
-        "savefig.facecolor": "none", "xtick.major.width": 1.0, "ytick.major.width": 1.0, "mathtext.fontset": "dejavusans",
-        "axes.grid": True, "grid.color": "white", "grid.alpha": 0.10, "grid.linewidth": 0.7, "lines.linewidth": 3,
-        "legend.frameon": False, "legend.fontsize": 18, "axes.spines.top": False, "axes.spines.right": False,
+        "font.family": "Segoe UI" if "Segoe UI" in names else "DejaVu Sans",
+        "font.size": 15,
+        "axes.titlesize": 16,
+        "axes.labelsize": 16,
+        "xtick.labelsize": 14,
+        "ytick.labelsize": 14,
+        "text.color": INK,
+        "axes.labelcolor": INK,
+        "xtick.color": INK,
+        "ytick.color": INK,
+        "axes.edgecolor": INK,
+        "axes.linewidth": 1.1,
+        "axes.facecolor": "white",
+        "figure.facecolor": "white",
+        "savefig.facecolor": "white",
+        "xtick.major.width": 1.0,
+        "ytick.major.width": 1.0,
+        "mathtext.fontset": "dejavusans",
+        "axes.grid": True,
+        "grid.color": GRID_C,
+        "grid.alpha": 0.55,
+        "grid.linewidth": 0.75,
+        "lines.linewidth": 2.6,
+        "legend.frameon": True,
+        "legend.facecolor": "white",
+        "legend.edgecolor": "#e2e8f0",
+        "legend.framealpha": 0.92,
+        "legend.fontsize": 13.5,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
     })
 
 
 def save(fig, name):
-    fig.savefig(A / f"{name}.png", dpi=300, transparent=True)
+    fig.savefig(A / f"{name}.png", dpi=300, facecolor="white", transparent=False, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
 
 
 def gdr_ax(ax, xmax=5):
-    ax.axhline(1, color="white", ls=(0, (4, 4)), lw=1.2, alpha=0.5)
+    ax.axhline(1, color="#64748b", ls=(0, (4, 4)), lw=1.2, alpha=0.8)
     ax.set_xlim(0, xmax)
     ax.set_xlabel(r"$r/\sigma$")
     ax.set_ylabel(r"$g(r)$")
 
 
+def _get_gdr_for_temp(runs, pot, t):
+    rec = find_run(runs, f"E1_fine_T\\{pot}\\T{float(t):.2f}")
+    if rec is not None and (DEEP / rec["run_path"] / "gdr-mc.dat").exists():
+        return deep_gdr(rec), rec
+    return gdr(pot, t), None
+
+
 def plots():
     style()
+    runs = load_deep_metrics()
+
+    # 1. p_potentials
     r = np.linspace(0.85, 2.6, 800)
     lj = 4 * (r ** -12 - r ** -6)
     soft = np.where(r <= 2 ** (1 / 6), lj + 1, 0.0)
-    fig, ax = plt.subplots(figsize=(5.0, 3.8))
-    ax.plot(r, np.where(lj < 3.2, lj, np.nan), color=LJ_C)
-    ax.plot(r, np.where(soft < 3.2, soft, np.nan), color=WCA_C)
-    ax.plot([1, 1, 2.6], [3, 0, 0], color=HD_C)
-    ax.axhline(0, color="white", lw=0.8, alpha=0.4)
-    ax.set(xlim=(0.85, 2.6), ylim=(-1.3, 3), xlabel=r"$r/\sigma$", ylabel=r"$u(r)/\varepsilon$")
-    ax.text(1.5, -0.95, "Lennard-Jones", color=LJ_C, fontsize=18, fontweight="bold")
-    ax.text(1.12, 1.7, "Soft disks", color=WCA_C, fontsize=18, fontweight="bold")
-    ax.text(1.5, 0.28, "Hard disks", color=HD_C, fontsize=18, fontweight="bold")
+    fig, ax = plt.subplots(figsize=(5.4, 4.0))
+    ax.axhline(0, color="#94a3b8", lw=1.0, zorder=1)
+    ax.plot(r, np.where(lj < 3.2, lj, np.nan), color=LJ_C, lw=2.8)
+    ax.plot(r, np.where(soft < 3.2, soft, np.nan), color=WCA_C, lw=2.8)
+    ax.plot([1, 1, 2.6], [3.0, 0.0, 0.0], color=HD_C, lw=2.8)
+    ax.axvline(2 ** (1 / 6), color=WCA_C, ls=":", lw=1.2, alpha=0.7)
+    ax.text(1.48, -0.92, "Lennard-Jones", color=LJ_C, fontsize=15, fontweight="bold")
+    ax.text(1.16, 1.85, "Soft disks (WCA)", color=WCA_C, fontsize=15, fontweight="bold")
+    ax.text(1.48, 0.25, "Hard disks", color=HD_C, fontsize=15, fontweight="bold")
+    ax.text(1.14, -1.20, r"$r_c^{\mathrm{WCA}}=2^{1/6}\sigma$", color=WCA_C, fontsize=12)
+    ax.set(xlim=(0.85, 2.6), ylim=(-1.35, 3.05), xlabel=r"$r/\sigma$", ylabel=r"$u(r)/\varepsilon$")
     fig.tight_layout()
     save(fig, "p_potentials")
 
+    # 2 & 3. p_gdr_LJ, p_gdr_WCA
     for pot, nm in (("LJ", "p_gdr_LJ"), ("WCA", "p_gdr_WCA")):
         fig, ax = plt.subplots(figsize=(6.4, 4.4))
+        ax.axvspan(0, 1.0, color="#f1f5f9", alpha=0.9, zorder=0)
+        ax.axvline(1.0, color="#94a3b8", ls=":", lw=1.1)
+        ax.text(0.49, 2.38, "Core\nexclusion\n" + r"($r<\sigma,\ g=0$)", ha="center", va="center", fontsize=11.5, color="#475569")
+        peaks = {}
         for t, c in TEMP_C.items():
-            x, g = gdr(pot, t)
-            ax.plot(x, g, color=c, label=rf"$T^*={t}$", lw=2.6)
+            (x, g), rec = _get_gdr_for_temp(runs, pot, t)
+            ax.plot(x, g, color=c, label=rf"$T^*={t}$", lw=2.5)
+            peaks[t] = (x[np.argmax(g)], g.max(), rec)
             print(pot, "T*", t, "peak", round(g.max(), 3))
+        r1, g1, rec1 = peaks[1]
+        n1_txt = f"\n$n_1\\approx {rec1['g_metrics']['n1']:.1f}$" if rec1 and "n1" in rec1["g_metrics"] else ""
+        ax.annotate(f"1st shell\n$r_1\\approx {r1:.2f}\\sigma${n1_txt}",
+                    xy=(r1, g1), xytext=(1.68, 2.38),
+                    arrowprops=dict(arrowstyle="->", color=INK, lw=1.2), fontsize=12.5, color=INK)
+        ax.annotate("2nd shell\n" + r"($r_2\approx 2.2\sigma$)",
+                    xy=(2.21, 1.29 if pot == "LJ" else 1.20), xytext=(2.55, 1.78),
+                    arrowprops=dict(arrowstyle="->", color=INK, lw=1.2), fontsize=12.5, color=INK)
         gdr_ax(ax)
-        ax.set_ylim(0, 3)
+        ax.set_ylim(0, 3.05)
         ax.legend(loc="upper right")
         fig.tight_layout()
         save(fig, nm)
 
-    fig, axs = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
-    xh, gh = gdr("HD", 1)
-    for ax, t in zip(axs, (1, 4)):
-        for pot, c, lab in (("LJ", LJ_C, "Lennard-Jones"), ("WCA", WCA_C, "Soft disks")):
-            x, g = gdr(pot, t)
-            ax.plot(x, g, color=c, label=lab, lw=2.6)
-        ax.plot(xh, gh, color=HD_C, label="Hard disks ($T^*=1$)" if t == 4 else "Hard disks", lw=2.6)
-        gdr_ax(ax)
-        ax.set_ylim(0, 3.3)
-        ax.text(0.97, 0.05, rf"$T^*={t}$", transform=ax.transAxes, ha="right")
-    axs[1].legend(loc="upper right", fontsize=16)
-    axs[1].set_ylabel("")
-    fig.tight_layout()
-    save(fig, "p_gdr_compare")
-    xl, gl = gdr("LJ", 4)
-    xw, gw = gdr("WCA", 4)
-    print("T*=4 max |g_LJ - g_soft| =", round(np.abs(gl - gw).max(), 3), " T*=1:", round(np.abs(gdr("LJ", 1)[1] - gdr("WCA", 1)[1]).max(), 3))
+    # 4. p_gdr_compare (2 stacked panels T*=1 and T*=4 for clean readability next to gdr.mp4)
+    hd_e2 = sorted(filter_runs(runs, "E2_conv\\HD_T1.0\\"), key=lambda x: x["meta"]["ncycl"])
+    if hd_e2:
+        xh, gh = deep_gdr(hd_e2[-1])
+        hd_rec = hd_e2[-1]
+    else:
+        xh, gh = gdr("HD", 1)
+        hd_rec = None
 
-    m = (xh > 1) & (xh < 1.2)
-    c = np.polyfit(xh[m], gh[m], 2)
-    g0 = np.polyval(c, 1)
-    print("hard disks g(sigma+) =", round(g0, 3))
-    fig, ax = plt.subplots(figsize=(6.3, 4.6))
-    ax.plot(xh[xh > 1], gh[xh > 1], color=HD_C, lw=3)
-    xs = np.linspace(1, 1.2, 40)
-    ax.plot(xs, np.polyval(c, xs), color="white", ls=(0, (3, 3)), lw=2)
-    ax.plot([1], [g0], "o", color="white", ms=11)
-    ax.annotate(r"$g(\sigma^+)=%.2f$" % g0, (1, g0), (1.12, g0 + 0.35), arrowprops=dict(arrowstyle="-", color="white"), color="white")
-    gdr_ax(ax)
-    ax.set(xlim=(0.95, 1.6), ylim=(1, 3.9))
+    fig, axs = plt.subplots(2, 1, figsize=(5.8, 5.1), sharex=True, sharey=True)
+    for ax, t in zip(axs, (1, 4)):
+        ax.axvspan(0, 1.0, color="#f1f5f9", alpha=0.9, zorder=0)
+        for pot, c, lab in (("LJ", LJ_C, "Lennard-Jones"), ("WCA", WCA_C, "Soft disks")):
+            (x, g), _ = _get_gdr_for_temp(runs, pot, t)
+            ax.plot(x, g, color=c, label=lab, lw=2.3)
+        ax.plot(xh, gh, color=HD_C, label="Hard disks ($T^*$-indep.)", lw=2.2, ls="--")
+        gdr_ax(ax, xmax=4.5)
+        ax.set_ylim(0, 3.35)
+        ax.text(0.97, 0.84, rf"$T^*={t}$", transform=ax.transAxes, ha="right", fontsize=15, fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#cbd5e1"))
+    axs[0].set_xlabel("")
+    axs[0].legend(loc="center right", bbox_to_anchor=(0.98, 0.50), fontsize=12)
+    fig.tight_layout(h_pad=0.4)
+    save(fig, "p_gdr_compare")
+
+    # 5. p_hd_contact (using highest N_mov HD run in E2_conv, fallback runs/HD/T1)
+    m = (xh > 1.0) & (xh < 1.2)
+    c1 = np.polyfit(xh[m], gh[m], 1)
+    c2 = np.polyfit(xh[m], gh[m], 2)
+    g_lin = float(np.polyval(c1, 1.0))
+    g_quad = float(np.polyval(c2, 1.0))
+    rho_hd = 0.64
+    z_lin = 1.0 + 0.5 * np.pi * rho_hd * g_lin
+    z_quad = 1.0 + 0.5 * np.pi * rho_hd * g_quad
+    z_hen = 4.1705
+    g_hen = (z_hen - 1.0) / (0.5 * np.pi * rho_hd)
+    ncycl_hd = hd_rec["meta"]["ncycl"] if hd_rec else 1_000_000
+    print(f"HD ({ncycl_hd:.0e}): g_lin={g_lin:.3f} (Z={z_lin:.3f}), g_quad={g_quad:.3f} (Z={z_quad:.3f}), Henderson Z={z_hen:.4f}")
+
+    fig, ax = plt.subplots(figsize=(6.0, 4.5))
+    ax.axvspan(0.95, 1.0, color="#f1f5f9", alpha=0.95, zorder=0)
+    ax.axvline(1.0, color="#94a3b8", ls=":", lw=1.2)
+    mask_plot = (xh > 1.0) & (xh <= 1.56)
+    ax.plot(np.r_[0.95, 1.0, 1.0, xh[mask_plot]], np.r_[0.0, 0.0, gh[mask_plot][0], gh[mask_plot]],
+            color=HD_C, lw=2.8, label=rf"MC data ($N_{{\mathrm{{cycl}}}}={ncycl_hd:.0e}$)")
+    xs = np.linspace(1.0, 1.2, 60)
+    ax.plot(xs, np.polyval(c1, xs), color="#64748b", ls="--", lw=2.0,
+            label=rf"Linear fit: $g(\sigma^+)={g_lin:.2f}$, $Z={z_lin:.2f}$")
+    ax.plot(xs, np.polyval(c2, xs), color="#dc2626", ls="-.", lw=2.2,
+            label=rf"Quadratic fit: $g(\sigma^+)={g_quad:.2f}$, $Z={z_quad:.2f}$")
+    ax.plot([1.0], [g_quad], "o", color="#dc2626", ms=9, zorder=5)
+    ax.plot([1.0], [g_lin], "s", color="#64748b", ms=7, zorder=5)
+    ax.plot([1.0], [g_hen], "*", color=LJ_C, ms=13, zorder=6,
+            label=rf"Henderson (1975): $g={g_hen:.2f}$, $Z={z_hen:.3f}$")
+    ax.set(xlim=(0.95, 1.56), ylim=(0.8, 3.75), xlabel=r"$r/\sigma$", ylabel=r"$g(r)$")
+    ax.legend(loc="upper right", fontsize=11.5)
     fig.tight_layout()
     save(fig, "p_hd_contact")
 
-    fig, axs = plt.subplots(1, 2, figsize=(10.6, 3.9))
-    import csv
-    rows = list(csv.DictReader(open(ROOT / "runs" / "summary.csv")))
-    t = np.array([1, 2, 4])
-    def col(p, k):
-        return [float(r[k]) for r in rows if r["pot"] == p]
-    for pot, c, mk, lab in (("LJ", LJ_C, "o", "Lennard-Jones"), ("WCA", WCA_C, "s", "Soft disks")):
-        axs[0].plot(t, col(pot, "U_per_atom"), mk + "-", color=c, ms=11, label=lab)
-        axs[1].plot(t, col(pot, "P_virial"), mk + "-", color=c, ms=11, label=lab)
-    tt = np.linspace(0, 4.2, 20)
-    axs[1].plot(tt, 2.67 * tt, color=HD_C, label="Hard disks")
-    axs[1].plot(tt, 0.64 * tt, color="white", ls=(0, (1, 2)), lw=2.5, label="Ideal gas")
-    axs[1].set(xlim=(0, 4.2), ylim=(0, 12))
-    axs[0].set(xlim=(0.5, 4.5), ylabel=r"$\langle U^*\rangle/N$")
-    axs[1].set_ylabel(r"$\langle P^*\rangle$")
+    # 6. p_UP (continuous 24-pt E1_fine_T curves + T*=1,2,4 markers + Tc* + HD + ideal gas)
+    fig, axs = plt.subplots(1, 2, figsize=(11.2, 4.0))
+    for pot, c, lab in (("LJ", LJ_C, "Lennard-Jones (24 $T^*$)"), ("WCA", WCA_C, "Soft disks WCA (24 $T^*$)")):
+        e1_runs = sorted(filter_runs(runs, f"E1_fine_T\\{pot}\\"), key=lambda x: x["meta"]["T"])
+        ts = np.array([x["meta"]["T"] for x in e1_runs])
+        us = np.array([x["U_mean"] for x in e1_runs])
+        ps = np.array([x["P_mean"] for x in e1_runs])
+        axs[0].plot(ts, us, "-", color=c, lw=2.6, label=lab)
+        axs[1].plot(ts, ps, "-", color=c, lw=2.6, label=lab)
+        hi = np.isin(np.round(ts, 2), [1.0, 2.0, 4.0])
+        axs[0].plot(ts[hi], us[hi], "o", color=c, ms=9.5, mec="white", mew=1.5, zorder=5)
+        axs[1].plot(ts[hi], ps[hi], "o", color=c, ms=9.5, mec="white", mew=1.5, zorder=5)
+    tt = np.linspace(0, 4.6, 50)
+    z_hd_use = z_quad if hd_rec else 4.17
+    axs[1].plot(tt, 0.64 * z_hd_use * tt, color=HD_C, lw=2.2, ls="-.", label=rf"Hard disks ($P^*={0.64*z_hd_use:.2f}\,T^*$)")
+    axs[1].plot(tt, 0.64 * tt, color="#475569", ls=":", lw=2.0, label=r"Ideal gas ($\rho^* T^*$)")
     for ax in axs:
+        ax.axvline(0.515, color="#dc2626", ls="--", lw=1.6, alpha=0.85)
         ax.set_xlabel(r"$T^*$")
-        ax.set_xticks([1, 2, 4] if ax is axs[0] else [0, 1, 2, 3, 4])
-    axs[0].legend(loc="center right", fontsize=16)
-    axs[1].legend(loc="upper left", fontsize=16)
+    axs[0].text(0.60, 0.05, r"$T_c^*\approx 0.515$" + "\n(Smit & Frenkel)", color="#dc2626", fontsize=11.5, transform=axs[0].get_xaxis_transform())
+    axs[1].text(0.60, 0.42, r"$T_c^*$", color="#dc2626", fontsize=12.5, fontweight="bold", transform=axs[1].get_xaxis_transform())
+    axs[0].set(xlim=(0.2, 4.65), ylim=(-2.55, 1.45), ylabel=r"$\langle U^*\rangle/N$")
+    axs[1].set(xlim=(0.0, 4.65), ylim=(-0.6, 12.6), ylabel=r"$\langle P^*\rangle$")
+    axs[0].legend(loc="upper left", bbox_to_anchor=(0.08, 0.98), fontsize=12)
+    axs[1].legend(loc="upper left", fontsize=11.5)
     fig.tight_layout()
     save(fig, "p_UP")
+
+    # 7. p_conv_steps (B1): U*/N, P*, Z_quad vs N_mov + block error scaling
+    fig, axs = plt.subplots(2, 2, figsize=(10.2, 6.2))
+    ax_u, ax_p, ax_z, ax_e = axs[0, 0], axs[0, 1], axs[1, 0], axs[1, 1]
+    conv_series = [
+        ("LJ_T1.0", LJ_C, "o-", "LJ $T^*=1$"),
+        ("LJ_T4.0", "#dc2626", "^-", "LJ $T^*=4$"),
+        ("WCA_T1.0", WCA_C, "s-", "WCA $T^*=1$"),
+    ]
+    # Panel 1: relative drift Delta U*/N (shifted by final run so all sit around 0)
+    for sub, c, mk, lab in conv_series:
+        rs = sorted(filter_runs(runs, f"E2_conv\\{sub}\\"), key=lambda x: x["meta"]["ncycl"])
+        if not rs:
+            continue
+        nc = np.array([x["meta"]["ncycl"] for x in rs], float)
+        u = np.array([x["U_mean"] for x in rs])
+        ue = np.array([x["U_err"] for x in rs])
+        p = np.array([x["P_mean"] for x in rs])
+        pe = np.array([x["P_err"] for x in rs])
+        ax_u.errorbar(nc, u - u[-1], yerr=ue, fmt=mk, color=c, capsize=3, ms=6, label=lab)
+        ax_p.errorbar(nc, p - p[-1], yerr=pe, fmt=mk, color=c, capsize=3, ms=6, label=lab)
+        ax_e.loglog(nc, np.maximum(pe, 1e-5), mk, color=c, ms=6, label=rf"$\sigma_P$ ({lab})")
+    ax_u.axhline(0, color="#64748b", ls="--", lw=1.0)
+    ax_u.axvline(1e6, color="#0f172a", ls=":", lw=1.3)
+    ax_u.set_xscale("log")
+    ax_u.set(ylabel=r"$\Delta(\langle U^*\rangle/N)$", xlabel=r"$N_{\mathrm{cycl}}$")
+    ax_u.legend(fontsize=11, loc="lower right")
+    ax_u.text(1.15e6, 0.85, "Baseline\n$10^6$", transform=ax_u.get_xaxis_transform(), fontsize=11)
+
+    ax_p.axhline(0, color="#64748b", ls="--", lw=1.0)
+    ax_p.axvline(1e6, color="#0f172a", ls=":", lw=1.3)
+    ax_p.set_xscale("log")
+    ax_p.set(ylabel=r"$\Delta \langle P^*\rangle$", xlabel=r"$N_{\mathrm{cycl}}$")
+
+    # Panel 3: HD Z_quad & Z_lin
+    if hd_e2:
+        nc_hd = np.array([x["meta"]["ncycl"] for x in hd_e2], float)
+        zq_arr = np.array([x["meta"].get("Z_quad") or np.nan for x in hd_e2], float)
+        zl_arr = np.array([x["g_metrics"].get("Z_lin") or np.nan for x in hd_e2], float)
+        ax_z.plot(nc_hd, zq_arr, "o-", color=HD_C, ms=7, label=r"HD $Z_{\mathrm{quad}}$")
+        ax_z.plot(nc_hd, zl_arr, "s--", color="#64748b", ms=6, label=r"HD $Z_{\mathrm{lin}}$")
+        ax_z.axhline(4.1705, color=LJ_C, ls=":", lw=1.8, label="Henderson (4.1705)")
+        ax_z.axvline(1e6, color="#0f172a", ls=":", lw=1.3)
+        ax_z.set_xscale("log")
+        ax_z.set(xlabel=r"$N_{\mathrm{cycl}}$", ylabel=r"$Z = P^*/(\rho^* T^*)$", ylim=(3.98, 4.22))
+        ax_z.legend(fontsize=11, loc="lower right")
+
+    # Panel 4: error scaling N_cycl^-1/2
+    nref = np.logspace(5, 8, 30)
+    ax_e.loglog(nref, 0.015 * (nref / 1e6) ** -0.5, "k--", lw=1.5, label=r"$\propto N_{\mathrm{cycl}}^{-1/2}$")
+    ax_e.set(xlabel=r"$N_{\mathrm{cycl}}$", ylabel=r"Block error $\sigma_P$", ylim=(1.8e-3, 3.2e-1))
+    ax_e.legend(fontsize=9.8, loc="upper right")
+    fig.tight_layout()
+    save(fig, "p_conv_steps")
+
+    # 8. p_finite_size (B2): E3_size (dynamic for whatever N are present)
+    e3_lj1 = sorted(filter_runs(runs, "E3_size\\LJ_T1.0\\"), key=lambda x: x["meta"]["N"])
+    if e3_lj1:
+        fig, axs = plt.subplots(1, 3, figsize=(12.2, 4.0))
+        ns = np.array([x["meta"]["N"] for x in e3_lj1])
+        us = np.array([x["U_mean"] for x in e3_lj1])
+        ues = np.array([x["U_err"] for x in e3_lj1])
+        ps = np.array([x["P_mean"] for x in e3_lj1])
+        pes = np.array([x["P_err"] for x in e3_lj1])
+        axs[0].errorbar(ns, us, yerr=ues, fmt="o-", color=LJ_C, capsize=4, ms=7)
+        axs[1].errorbar(ns, ps, yerr=pes, fmt="o-", color=LJ_C, capsize=4, ms=7)
+        # Overlay LJ T*=2 if >= 2 sizes
+        e3_lj2 = sorted(filter_runs(runs, "E3_size\\LJ_T2.0\\"), key=lambda x: x["meta"]["N"])
+        for ax, ylab in ((axs[0], r"$\langle U^*\rangle/N$"), (axs[1], r"$\langle P^*\rangle$")):
+            ax.axvline(256, color="#dc2626", ls=":", lw=1.5, label="Prod. $N=256$")
+            ax.set_xscale("log")
+            ax.minorticks_off()
+            ax.set_xticks(ns)
+            ax.set_xticklabels([str(int(n)) for n in ns], rotation=20)
+            ax.set(xlabel=r"$N$ (atoms)", ylabel=ylab)
+        axs[0].set_ylim(us.min() - 0.02, us.max() + 0.02)
+        axs[1].set_ylim(ps.min() - 0.06, ps.max() + 0.06)
+        axs[0].legend(fontsize=11.5, loc="lower right")
+        if len(e3_lj2) >= 2:
+            axs[0].text(0.05, 0.88, r"LJ, $T^*=1.0, \rho^*=0.64$", transform=axs[0].transAxes, fontsize=11.5, color=LJ_C, fontweight="bold")
+        cmap = plt.cm.viridis(np.linspace(0.15, 0.85, len(e3_lj1)))
+        for rec, col in zip(e3_lj1, cmap):
+            rx, gx = deep_gdr(rec)
+            axs[2].plot(rx, gx, color=col, lw=2.0, label=f"$N={rec['meta']['N']}$")
+        gdr_ax(axs[2], xmax=4.5)
+        axs[2].set_ylim(0, 3.0)
+        axs[2].legend(fontsize=11, loc="upper right")
+        fig.tight_layout()
+        save(fig, "p_finite_size")
+
+    # 9. p_phase_diagram (B3): 2D LJ schematic phase diagram (Smit & Frenkel 1991)
+    fig, ax = plt.subplots(figsize=(6.4, 4.7))
+    tc, rhoc, tt_tr = 0.515, 0.355, 0.415
+    # Guggenheim-like 2D Ising binodal (beta = 1/8)
+    t_bin = np.linspace(tt_tr, tc, 150)
+    tau = np.maximum(0.0, 1.0 - t_bin / tc)
+    rho_liq = rhoc + 0.68 * tau ** 0.125 + 0.15 * tau
+    rho_vap = np.maximum(0.005, rhoc - 0.62 * tau ** 0.125 + 0.05 * tau)
+    rho_dome = np.concatenate([rho_vap, rho_liq[::-1]])
+    t_dome = np.concatenate([t_bin, t_bin[::-1]])
+    ax.fill(rho_dome, t_dome, color="#bfdbfe", alpha=0.55, label="L–V coexistence")
+    ax.plot(rho_dome, t_dome, color=LJ_C, lw=2.4)
+    ax.axhline(tt_tr, color="#475569", ls="-", lw=1.4)
+    ax.text(0.03, 0.27, rf"Triple line $T_t^*={tt_tr}$", fontsize=11.5, color="#475569")
+    # Solid / melting region schematic (rho >= 0.85)
+    t_sol = np.linspace(0.2, 2.2, 50)
+    rho_sol = 0.83 + 0.065 * t_sol
+    ax.fill_betweenx(t_sol, rho_sol, 1.08, color="#fde68a", alpha=0.5, label="2D Solid / Hexatic")
+    ax.plot(rho_sol, t_sol, color="#d97706", lw=2.2)
+    # Critical point & trajectory
+    ax.plot([rhoc], [tc], "*", color="#dc2626", ms=15, zorder=7, label=rf"Critical pt ($T_c^*={tc},\,\rho_c^*={rhoc}$)")
+    # E1 trajectory
+    ax.plot([0.64, 0.64], [0.35, 4.50], color="#0f172a", ls="--", lw=1.8, label=r"E1 scan ($\rho^*=0.64$)")
+    for t_pt, lbl in ((1.0, "$T^*=1$"), (2.0, "$T^*=2$"), (4.0, "$T^*=4$")):
+        ax.plot([0.64], [t_pt], "o", color=TEMP_C[int(t_pt)], ms=9.5, mec="white", mew=1.5, zorder=6)
+        ax.text(0.67, t_pt - 0.06, lbl, color=TEMP_C[int(t_pt)], fontsize=12.5, fontweight="bold")
+    ax.annotate("L + V coexistence", xy=(0.32, 0.46), xytext=(0.14, 0.92),
+                arrowprops=dict(arrowstyle="->", color=LJ_C, lw=1.3), fontsize=12, fontweight="bold", color=LJ_C)
+    ax.text(0.32, 2.55, "Supercritical\nhomogeneous fluid", ha="center", fontsize=13.5, fontweight="bold", color=INK)
+    ax.text(0.95, 1.35, "Solid", ha="center", fontsize=12.5, fontweight="bold", color="#92400e", rotation=82)
+    ax.set(xlim=(0.0, 1.06), ylim=(0.20, 4.65), xlabel=r"$\rho^*$", ylabel=r"$T^*$")
+    ax.legend(loc="upper left", fontsize=10.8)
+    fig.tight_layout()
+    save(fig, "p_phase_diagram")
+
+    # 10. p_phases_3regimes (B4): 2x3 Gas (rho=0.10, T=1), Dense fluid (rho=0.64, T=1), 2D Solid (rho=0.98, T=0.45)
+    regimes = [
+        ("Gas", "LJ_T1.00\\rho0.10", r"Gas ($\rho^*=0.10, T^*=1$)", "#475569"),
+        ("Dense fluid", "LJ_T1.00\\rho0.64", r"Dense fluid ($\rho^*=0.64, T^*=1$)", LJ_C),
+        ("2D Solid", "LJ_T0.45\\rho0.98", r"2D Solid ($\rho^*=0.98, T^*=0.45$)", "#b45309"),
+    ]
+    fig, axs = plt.subplots(2, 3, figsize=(11.4, 6.6))
+    for j, (name, sub, label, col) in enumerate(regimes):
+        rdir = DEEP / "E4_phases" / sub
+        pts, box = load_conf_reduced(rdir)
+        psi6g = compute_psi6_global(pts, box)
+        ax_top, ax_bot = axs[0, j], axs[1, j]
+        # Snapshot: limit aspect & size by box
+        msize = 18 if box < 22 else (12 if box < 35 else 6)
+        ax_top.scatter(pts[:, 0], pts[:, 1], s=msize, color=col, alpha=0.85, edgecolors="none")
+        ax_top.set(xlim=(0, box), ylim=(0, box), aspect="equal", xticks=[], yticks=[])
+        for sp in ax_top.spines.values():
+            sp.set_visible(True); sp.set_color("#94a3b8")
+        ax_top.set_title(label, fontsize=13, fontweight="bold", pad=6)
+        ax_top.text(0.5, 0.06, rf"$|\Psi_6^{{\mathrm{{global}}}}|={psi6g:.2f}$",
+                    transform=ax_top.transAxes, ha="center", fontsize=12.5, fontweight="bold",
+                    bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="#cbd5e1", alpha=0.92))
+        rx, gx = np.loadtxt(rdir / "gdr-mc.dat", unpack=True)
+        ax_bot.plot(rx, gx, color=col, lw=2.3)
+        gdr_ax(ax_bot, xmax=4.5)
+        ax_bot.set_ylim(0, max(3.2, gx.max() * 1.12))
+        if j > 0:
+            ax_bot.set_ylabel("")
+        if j == 2:
+            ax_bot.annotate("Split 2nd peak\n" + r"($\sqrt{3}a,\,2a$)", xy=(1.87, 2.47), xytext=(2.45, 4.4),
+                            arrowprops=dict(arrowstyle="->", color="#dc2626", lw=1.3),
+                            fontsize=11.5, color="#dc2626", fontweight="bold")
+    fig.tight_layout()
+    save(fig, "p_phases_3regimes")
+
+    # 11. p_fine_T_Cv (B5): 3 panels: Cv_ex(T*), g_max(T*), snapshots T*=0.40 vs T*=1.00
+    e1_lj = sorted(filter_runs(runs, "E1_fine_T\\LJ\\"), key=lambda x: x["meta"]["T"])
+    e1_wca = sorted(filter_runs(runs, "E1_fine_T\\WCA\\"), key=lambda x: x["meta"]["T"])
+    fig = plt.figure(figsize=(12.2, 4.1))
+    gs = fig.add_gridspec(2, 3, width_ratios=[1.15, 1.15, 0.95], hspace=0.28, wspace=0.30)
+    ax_cv = fig.add_subplot(gs[:, 0])
+    ax_gm = fig.add_subplot(gs[:, 1])
+    ax_s1 = fig.add_subplot(gs[0, 2])
+    ax_s2 = fig.add_subplot(gs[1, 2])
+
+    for arr_r, c, lab in ((e1_lj, LJ_C, "Lennard-Jones"), (e1_wca, WCA_C, "Soft disks (WCA)")):
+        ts = [x["meta"]["T"] for x in arr_r]
+        cvs = [x["Cv_ex"] for x in arr_r]
+        gms = [x["g_metrics"].get("g_peak1", np.nan) for x in arr_r]
+        ax_cv.plot(ts, cvs, "o-", color=c, ms=4.5, lw=2.3, label=lab)
+        ax_gm.plot(ts, gms, "o-", color=c, ms=4.5, lw=2.3, label=lab)
+    for ax in (ax_cv, ax_gm):
+        ax.axvline(0.515, color="#dc2626", ls="--", lw=1.5)
+        ax.set_xlabel(r"$T^*$")
+        ax.set_xlim(0.25, 4.6)
+    ax_cv.set_ylabel(r"$C_v^{\mathrm{ex}}/(N k_B)$")
+    ax_cv.text(0.65, 3.6, r"$T_c^*\approx 0.515$" + "\n(Coexistence)", color="#dc2626", fontsize=11.5)
+    ax_cv.legend(loc="upper right", fontsize=11.5)
+    ax_gm.set_ylabel(r"$g_{\max}$ (1st peak)")
+
+    for ax, tstr, tit, col in ((ax_s1, "T0.40", r"LJ $T^*=0.40$ (droplets)", "#dc2626"),
+                                (ax_s2, "T1.00", r"LJ $T^*=1.00$ (homogeneous)", LJ_C)):
+        pts, box = load_conf_reduced(DEEP / "E1_fine_T" / "LJ" / tstr)
+        ax.scatter(pts[:, 0], pts[:, 1], s=10, color=col, alpha=0.85, edgecolors="none")
+        ax.set(xlim=(0, box), ylim=(0, box), aspect="equal", xticks=[], yticks=[])
+        for sp in ax.spines.values():
+            sp.set_visible(True); sp.set_color("#94a3b8")
+        ax.set_title(tit, fontsize=12, fontweight="bold", pad=4)
+    save(fig, "p_fine_T_Cv")
+
+    # 12. p_literature_hd_wca (B6): HD Z(eta) vs SPT/Henderson + WCA P(T*) vs Barker-Henderson
+    fig, axs = plt.subplots(1, 2, figsize=(11.4, 4.2))
+    hd_e4 = sorted(filter_runs(runs, "E4_phases\\HD_T1.00\\"), key=lambda x: x["meta"]["rho"])
+    # Filter valid equilibrated fluid runs (avoid overlapping square-box artifacts at rho >= 0.85)
+    hd_valid = [x for x in hd_e4 if (x["meta"].get("acceptance") or 0) > 0.05 and x["g_metrics"].get("max_g_below_1", 0.0) == 0.0]
+    etas_sim = np.array([x["analytical"]["eta"] for x in hd_valid])
+    zq_sim = np.array([x["meta"].get("Z_quad") or x["g_metrics"].get("Z_exp") for x in hd_valid], float)
+    et_grid = np.linspace(0.02, 0.72, 200)
+    axs[0].plot(et_grid, 1.0 / (1.0 - et_grid) ** 2, color="#64748b", ls="--", lw=2.0, label="SPT (Helfand 1961)")
+    axs[0].plot(et_grid, (1.0 + et_grid ** 2 / 8.0) / (1.0 - et_grid) ** 2, color=LJ_C, lw=2.4, label="Henderson (1975)")
+    axs[0].plot(etas_sim, zq_sim, "o", color=HD_C, ms=8.5, mec="white", mew=1.2, zorder=5, label=r"MC Hard disks ($Z_{\mathrm{quad}}$)")
+    axs[0].axvline(0.700, color="#dc2626", ls=":", lw=1.8, label=r"Fluid–hexatic $\eta_f=0.700$")
+    axs[0].axvline(np.pi * 0.64 / 4.0, color=HD_C, ls=":", lw=1.3, alpha=0.6)
+    axs[0].text(np.pi * 0.64 / 4.0 - 0.02, 7.6, r"Prod. $\eta=0.503$", ha="right", fontsize=11, color=HD_C)
+    axs[0].set(xlim=(0.0, 0.75), ylim=(0.8, 12.5), xlabel=r"Packing fraction $\eta=\pi\rho^*/4$", ylabel=r"$Z = P^*/(\rho^* T^*)$")
+    axs[0].legend(loc="upper left", fontsize=11)
+
+    ts_w = np.array([x["meta"]["T"] for x in e1_wca])
+    ps_w = np.array([x["P_mean"] for x in e1_wca])
+    pbh_w = np.array([x["analytical"]["P_BH"] for x in e1_wca])
+    axs[1].plot(ts_w, pbh_w, "-", color=LJ_C, lw=2.5, label="Barker–Henderson theory")
+    axs[1].plot(ts_w, ps_w, "o", color=WCA_C, ms=6.5, mec="white", mew=0.9, label="MC Soft disks (WCA)")
+    rel_diff = 100.0 * np.mean(np.abs(ps_w - pbh_w) / pbh_w)
+    axs[1].text(0.55, 0.14, f"Mean |sim - BH| = {rel_diff:.1f}%", transform=axs[1].transAxes, fontsize=12.5,
+                bbox=dict(boxstyle="round,pad=0.25", fc="#fff7ed", ec=WCA_C))
+    axs[1].set(xlim=(0.2, 4.65), ylim=(0.5, 10.6), xlabel=r"$T^*$", ylabel=r"$\langle P_{\mathrm{WCA}}^*\rangle$")
+    axs[1].legend(loc="upper left", fontsize=11.5)
+    fig.tight_layout()
+    save(fig, "p_literature_hd_wca")
 
 
 def equations():
