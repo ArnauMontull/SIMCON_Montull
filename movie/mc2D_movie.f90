@@ -1,8 +1,9 @@
 !*****************************************************************************
 !          Monte Carlo code to simulate at NVT ensemble
-!          a system of N atoms of Ar inside a cubic box, interacting
-!          through a truncated Lennard-Jones potential at 2.5 sigma.
-!          Metropolis algorithm.
+!          a 2D system of N atoms inside a square box. Metropolis algorithm.
+!          ipot = 1: Lennard-Jones truncated at 2.5 sigma (with tail corrections)
+!          ipot = 2: soft disks (LJ + eps, cut at 2^(1/6) sigma)
+!          ipot = 3: hard disks of diameter sigma
 !*****************************************************************************
 program mc2D
   implicit double precision(a-h,o-z)
@@ -12,6 +13,7 @@ program mc2D
   dimension r(2,1000)
   parameter (nhis = 500)
   dimension g(nhis)
+  common /potential/ eshift, ipot
 
   INCLUDE 'chdir_to_code.inc'
 
@@ -22,9 +24,17 @@ program mc2D
   read(1,*) tref
   read(1,*) sigma, epsil
   read(1,*) deltax
+  read(1,*) ipot
   close(1)
 
-  rc = 2.5d0  ! cutoff radius in units of sigma
+  ! cutoff radius in units of sigma and energy shift of the potential
+  eshift = 0.d0
+  if (ipot .eq. 1) rc = 2.5d0
+  if (ipot .eq. 2) then
+     rc = 2.d0**(1.d0/6.d0)
+     eshift = 1.d0
+  end if
+  if (ipot .eq. 3) rc = 1.d0
 
   ! 3. Reading initial configuration (positions) in A
   open(2, file='mc-conf.data', status='old')
@@ -37,6 +47,7 @@ program mc2D
   ! Opening files to write results
   open(3, file='energy-mc.dat', status='unknown')
   open(4, file='pressure-mc.dat', status='unknown')
+  open(21, file='movie.dat', status='unknown')
 
   ! 4. Change to reduced units
   call reduced(natoms, r, boxlength, deltax, sigma)
@@ -50,6 +61,10 @@ program mc2D
           (2.d0/(5.d0*rc**10) - 1.d0/rc**4)
   ptail = pi*rho**2* &
           (12.d0/(5.d0*rc**10) - 3.d0/rc**4)
+  if (ipot .ne. 1) then
+     etail = 0.d0
+     ptail = 0.d0
+  end if
   do j = 1, nhis
      g(j) = 0.d0
   end do
@@ -61,6 +76,10 @@ program mc2D
   sump = 0.d0
   sump2 = 0.d0
 
+  do is = 1, natoms
+     write(21,*) r(1,is), r(2,is)
+  end do
+
   ! 5. Start the loop to generate new configurations
   do icycl = 1, ncycl
      call mcmove(natoms, r, beta, boxlength, rc, deltax, macct, mnonacct)
@@ -70,6 +89,9 @@ program mc2D
         upa = upot/dfloat(natoms)
         write(3,*) icycl, upa
         write(4,*) icycl, press
+        do is = 1, natoms
+           write(21,*) r(1,is), r(2,is)
+        end do
         nsamples = nsamples + 1
         sumu = sumu + upa
         sumu2 = sumu2 + upa*upa
@@ -79,11 +101,12 @@ program mc2D
   end do
   close(3)
   close(4)
+  close(21)
 
   umean = sumu/nsamples
   pmean = sump/nsamples
-  usd = dsqrt(sumu2/nsamples - umean**2)
-  psd = dsqrt(sump2/nsamples - pmean**2)
+  usd = dsqrt(dmax1(0.d0, sumu2/nsamples - umean**2))
+  psd = dsqrt(dmax1(0.d0, sump2/nsamples - pmean**2))
   acc = dfloat(macct)/dfloat(macct + mnonacct)
 
   print *, 'T*          = ', temp
@@ -106,6 +129,33 @@ program mc2D
      write(12,*) rr, g(j)
   end do
   close(12)
+
+  ! Hard disks: the virial is a sum of delta functions at contact, so the
+  ! pressure comes from the contact value g(sigma+), extrapolated with a
+  ! straight line through the bins with 1 < r* < 1.2:
+  ! P* = rho* T* (1 + (pi/2) rho* g(sigma+))
+  if (ipot .eq. 3) then
+     sx = 0.d0
+     sy = 0.d0
+     sxx = 0.d0
+     sxy = 0.d0
+     nfit = 0
+     do j = 1, nhis
+        rr = delg*(dfloat(j) - 0.5d0)
+        if (rr .gt. 1.d0 .and. rr .lt. 1.2d0) then
+           sx = sx + rr
+           sy = sy + g(j)
+           sxx = sxx + rr*rr
+           sxy = sxy + rr*g(j)
+           nfit = nfit + 1
+        end if
+     end do
+     slope = (nfit*sxy - sx*sy)/(nfit*sxx - sx*sx)
+     gcont = (sy - slope*sx)/nfit + slope
+     phd = rho*temp*(1.d0 + 0.5d0*pi*rho*gcont)
+     print *, 'g(sigma+)   = ', gcont
+     print *, 'P*(contact) = ', phd, '  Z = P/(rho T) = ', phd/(rho*temp)
+  end if
 
   ! 7. Saving last configuration in A
   open(11, file='newconf.data', status='unknown')
@@ -175,6 +225,7 @@ subroutine lj(is, js, r, boxlength, rc, pot, virij, nhis, g, delg)
   dimension r(2,1000)
   dimension rij(2)
   dimension g(nhis)
+  common /potential/ eshift, ipot
 
   rr2 = 0.d0
   pot = 0.d0
@@ -188,12 +239,13 @@ subroutine lj(is, js, r, boxlength, rc, pot, virij, nhis, g, delg)
 
   rr = dsqrt(rr2)
 
-  if (rr .lt. rc) then
+  ! hard disks never overlap in an accepted configuration: pot = virij = 0
+  if (rr .lt. rc .and. ipot .ne. 3) then
      ynvrr2 = 1.d0/rr2
      ynvrr6 = ynvrr2*ynvrr2*ynvrr2
      ynvrr12 = ynvrr6*ynvrr6
      forcedist = 24.d0*(2.d0*ynvrr12 - ynvrr6)*ynvrr2
-     pot = 4.d0*(ynvrr12 - ynvrr6)
+     pot = 4.d0*(ynvrr12 - ynvrr6) + eshift
      virij = forcedist*rr2
   end if
 
@@ -234,6 +286,7 @@ subroutine ljmc(io, js, rio, r, boxlength, rc, pot)
   implicit double precision(a-h,o-z)
   dimension r(2,1000)
   dimension rij(2), rio(2)
+  common /potential/ eshift, ipot
 
   rr2 = 0.d0
   pot = 0.d0
@@ -246,10 +299,14 @@ subroutine ljmc(io, js, rio, r, boxlength, rc, pot)
   rr = dsqrt(rr2)
 
   if (rr .lt. rc) then
-     ynvrr2 = 1.d0/rr2
-     ynvrr6 = ynvrr2*ynvrr2*ynvrr2
-     ynvrr12 = ynvrr6*ynvrr6
-     pot = 4.d0*(ynvrr12 - ynvrr6)
+     if (ipot .eq. 3) then
+        pot = 1.d0  ! counts one overlap
+     else
+        ynvrr2 = 1.d0/rr2
+        ynvrr6 = ynvrr2*ynvrr2*ynvrr2
+        ynvrr12 = ynvrr6*ynvrr6
+        pot = 4.d0*(ynvrr12 - ynvrr6) + eshift
+     end if
   end if
 
   return
@@ -262,6 +319,8 @@ end subroutine ljmc
 subroutine mcmove(natoms, r, beta, boxlength, rc, deltax, macct, mnonacct)
   implicit double precision(a-h,o-z)
   dimension r(2,1000), rold(2), rnew(2)
+  common /potential/ eshift, ipot
+  logical accept
 
   ! select a particle at random
   roll = rand()
@@ -276,8 +335,14 @@ subroutine mcmove(natoms, r, beta, boxlength, rc, deltax, macct, mnonacct)
   end do
 
   call ener(natoms, io, rnew, ennew, r, boxlength, rc)
-  roll = rand()
-  if (roll .lt. exp(-beta*(ennew - enold))) then
+  ! hard disks: accept if the new position has no overlap (ennew = number of
+  ! overlaps), otherwise Metropolis with exp(-beta*dU)
+  if (ipot .eq. 3) then
+     accept = ennew .lt. 0.5d0
+  else
+     accept = rand() .lt. exp(-beta*(ennew - enold))
+  end if
+  if (accept) then
      do l = 1, 2
         r(l,io) = rnew(l)
      end do
