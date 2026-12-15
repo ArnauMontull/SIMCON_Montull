@@ -1,10 +1,10 @@
-# Presentación MC 2D: estado (14/12/2026)
+# Presentación MC 2D: estado (15/12/2026)
 
 **Versión renovada lista para subir a Canva**:
-- `presentacion/SIMCON_MC2D_canva.pptx` (`4.7 MB`, 23 slides: **15 principales + 8 backslides `B1–B8`**)
-- `presentacion/SIMCON_MC2D.pptx` (`28.6 MB`, copia offline con los 6 vídeos incrustados)
+- `presentacion/SIMCON_MC2D_canva.pptx` (`6.1 MB`, 26 slides: **15 principales + 11 backslides `B1–B11`**)
+- `presentacion/SIMCON_MC2D.pptx` (`41.2 MB`, copia offline con los 7 vídeos incrustados)
 - Previews 1280×720 y hoja de contacto verificada visualmente en `presentacion/preview_slides/contact_sheet.png`
-- Se regenera con `analyze_deep.py` + `presentacion/assets.py plots` + `presentacion/deck.py slides`
+- Se regenera con `analyze_deep.py` + `presentacion/assets.py plots` + `presentacion/plots_extra.py` + `presentacion/deck.py slides`
 
 ## Completado el 14/12/2026
 - [x] Transcripción dual móvil + PC, re-transcripción en catalán de Leo, comparativa y matriz de mejoras de Elvira en [FEEDBACK_14DIC.md](FEEDBACK_14DIC.md) (incluye nota para Joan sobre LJ Mixtures).

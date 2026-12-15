@@ -324,7 +324,7 @@ def build(full, out, app=None):
 
     # ============================================================ 8. LENNARD-JONES & g(r)
     d.new("bg_planet",
-          "At density 0.64 and T star between 1 and 4 we are always in the homogeneous fluid phase, well above the 2D critical temperature 0.515 and well below freezing. "
+          "At density 0.64 and T star between 1 and 4 we are always in the homogeneous fluid phase, well above the truncated 2D LJ critical temperature 0.46 (rc = 2.5 sigma) and well below freezing. "
           "Notice g(r) starts at zero due to core exclusion, peaks near 1.09 sigma with about 5.2 neighbours, and decays to one, ruling out crystalline long-range order.",
           page_label="8 / 15")
     d.title("LENNARD-JONES & g(r)")
@@ -332,7 +332,7 @@ def build(full, out, app=None):
                 alt="Plot of g(r) for Lennard-Jones at T star 1, 2 and 4 with exclusion zone and shells")
     d.point(1, 536, 136, 372, "Core excluded (r < σ, g = 0). 1st peak at 1.09σ has n₁ ≈ 5.2 neighbours (T* = 1).", size=16, h=76)
     d.point(2, 536, 224, 372, "g(r) → 1 at large r: homogeneous fluid with no long-range crystalline order.", size=16, h=76)
-    d.point(3, 536, 312, 372, "Supercritical liquid-like fluid: Tc* ≈ 0.515 < T* (Smit & Frenkel 1991).", size=16, h=76)
+    d.point(3, 536, 312, 372, "Supercritical liquid-like fluid: Tc* ≈ 0.46 (rc = 2.5σ) < T* (Smit & Frenkel 1991).", size=16, h=76)
 
     # ============================================================ 9. SOFT DISKS (WCA)
     d.new("bg_planet",
@@ -390,25 +390,25 @@ def build(full, out, app=None):
     # ============================================================ 13. ENERGY, PRESSURE & PHASES
     d.new("bg_plain",
           "Our fine 24-temperature scan reveals the full equation of state from T star 0.35 to 4.5. "
-          "At fixed density and T star 1, attraction lowers energy and pressure from 2.77 down to 1.14, and drives liquid-vapour coexistence below Tc star 0.515.",
+          "At fixed density and T star 1, attraction lowers energy and pressure from 2.77 down to 1.14, and drives liquid-vapour coexistence below Tc star 0.46 (truncated at rc = 2.5 sigma).",
           page_label="13 / 15")
     d.title("ENERGY, PRESSURE & PHASES")
     d.plot_card("p_UP.png", 86, 126, w=788, pad=8,
                 alt="Continuous 24-temperature curves of U*/N and P* vs T* for LJ and WCA with Tc*, hard disks and ideal gas")
-    d.point(1, 52, 424, 416, "Attraction lowers U* and P* (T* = 1: 1.14 vs 2.77) and drives coexistence below Tc* ≈ 0.515.", size=14.5, h=64)
+    d.point(1, 52, 424, 416, "Attraction lowers U* and P* (T* = 1: 1.14 vs 2.77) and drives coexistence below Tc* ≈ 0.46.", size=14.5, h=64)
     d.point(2, 492, 424, 416, "At high T*, thermal energy dominates the well so LJ and WCA converge toward repulsive scaling.", size=14.5, h=64)
 
     # ============================================================ 14. CONCLUSIONS
     d.new("bg_side",
           "To conclude. Our 2D code is validated against reference LJ curves, step-count convergence and literature. "
-          "Short-range repulsion sets the fluid structure while attraction lowers energy and pressure. At rho star 0.64 and T star above 1 we remain in the supercritical fluid, and hard disks match Henderson.",
+          "Short-range repulsion sets the fluid structure while attraction lowers energy and pressure. At rho star 0.64 and T star above 1 we remain in the supercritical fluid, and hard disks match Henderson and Kolafa & Rottner.",
           page_label="14 / 15")
     d.title("CONCLUSIONS", w=560)
     concl = (
         "2D MC code validated against reference LJ g(r), block convergence and size scaling.",
         "Repulsion sets the fluid structure, while attraction mainly lowers U* and P*.",
-        "At ρ* = 0.64 and T* ≥ 1 the system is a supercritical fluid above Tc* ≈ 0.515.",
-        "Hard-disk contact pressure agrees with Henderson (4.17) and WCA matches Barker-Henderson.",
+        "At ρ* = 0.64 and T* ≥ 1 the system is a supercritical fluid above Tc* ≈ 0.46 (rc = 2.5σ).",
+        "Hard-disk contact pressure agrees with Kolafa & Rottner (4.16) and Henderson (4.17).",
     )
     for i, s in enumerate(concl):
         d.point(i + 1, 52, 144 + 86 * i, 540, s, size=17.5, h=76)
@@ -444,51 +444,51 @@ def build(full, out, app=None):
 
     # B3: PHASE DIAGRAM: GAS OR LIQUID?
     d.new("bg_plain",
-          "According to Smit and Frenkel 1991, the 2D Lennard-Jones critical point sits at T_c* = 0.515 and rho_c* = 0.355. "
+          "For 2D Lennard-Jones truncated at rc = 2.5 sigma (unshifted), Smit and Frenkel 1991 report Tc* = 0.459 (and Ouyang et al. 2011 give 0.457), whereas the full untruncated LJ critical point sits at 0.515. "
           "Our main runs at rho* = 0.64 and T* = 1, 2 and 4 lie strictly in the supercritical homogeneous fluid, far from both condensation and solidification.",
           page_label="B3", backup=True)
     d.title("PHASE DIAGRAM: GAS OR LIQUID?", size=32)
     d.plot_card("p_phase_diagram.png", 52, 134, w=512, pad=8,
-                alt="Schematic 2D LJ phase diagram showing Smit & Frenkel critical point, L-V dome, solid and E1 trajectory")
-    d.point(1, 584, 146, 324, "Smit & Frenkel (1991): Tc* = 0.515, ρc* = 0.355, triple line Tt* = 0.415.", size=15, h=90)
+                alt="Schematic 2D LJ phase diagram showing truncated critical point Tc*=0.46, L-V dome, solid and E1 trajectory")
+    d.point(1, 584, 146, 324, "Truncated 2D LJ (rc = 2.5σ): Tc* ≈ 0.46 (0.515 full LJ), triple line Tt* ≈ 0.415.", size=15, h=90)
     d.point(2, 584, 250, 324, "Our T* = 1, 2, 4 at ρ* = 0.64 are supercritical fluid: no gas-liquid coexistence.", size=15, h=90)
-    d.point(3, 584, 354, 324, "Cooling along E1 below Tc* enters the L-V coexistence dome (droplet formation).", size=15, h=90)
+    d.point(3, 584, 354, 324, "Cooling below Tc* enters L-V coexistence, and below Tt* forms solid clusters.", size=15, h=90)
 
     # B4: GAS vs FLUID vs 2D SOLID
     d.new("bg_plain",
-          "Scanning density in E4 confirms how g(r) and the hexatic order parameter Psi6 distinguish gas, dense fluid and 2D triangular solid. "
-          "In the solid at rho* = 0.98, Psi6 reaches 0.89 and the second peak clearly splits into sqrt(3)a and 2a.",
+          "Scanning density confirms how g(r) and the hexatic order parameter Psi6 distinguish gas, dense fluid and 2D triangular solid. "
+          "In the equilibrated 30M-step solid at rho* = 0.90 and T* = 0.45, Psi6 reaches 0.86 and the second peak clearly splits into sqrt(3)a and 2a.",
           page_label="B4", backup=True)
     d.title("GAS vs FLUID vs 2D SOLID", size=34)
     d.plot_card("p_phases_3regimes.png", 50, 134, w=618, pad=8,
                 alt="2x3 panel of snapshots with |Psi6| and g(r) for Gas, Dense fluid and 2D Solid")
     d.point(1, 684, 146, 224, "Gas (ρ*=0.10): |Ψ₆| = 0.00, fast decay of g(r) → 1.", size=14.5, h=96)
     d.point(2, 684, 258, 224, "Dense fluid (ρ*=0.64): |Ψ₆| = 0.09, damped coordination shells.", size=14.5, h=96)
-    d.point(3, 684, 370, 224, "2D Solid (ρ*=0.98): |Ψ₆| = 0.89, split 2nd peak at √3a and 2a.", size=14.5, h=96)
+    d.point(3, 684, 370, 224, "2D Solid (ρ*=0.90): |Ψ₆| = 0.86, split 2nd peak at √3a and 2a.", size=14.5, h=96)
 
     # B5: FINE T* SCAN & HEAT CAPACITY
     d.new("bg_plain",
           "The excess heat capacity Cv_ex = N Var(u) / T*^2 is a sensitive probe of phase separation. "
-          "Below Tc* = 0.515, LJ develops large droplet-void fluctuations and Cv_ex spikes, whereas purely repulsive WCA stays flat around 0.25.",
+          "Below Tc* ≈ 0.46 (rc = 2.5 sigma), LJ develops large fluctuations and Cv_ex spikes, and below Tt* ≈ 0.415 the clusters become crystalline, whereas purely repulsive WCA stays flat around 0.25.",
           page_label="B5", backup=True)
     d.title("FINE T* SCAN & HEAT CAPACITY", size=32)
     d.plot_card("p_fine_T_Cv.png", 150, 128, w=660, pad=8,
                 alt="Excess heat capacity Cv_ex, first peak height g_max vs T*, and snapshots at T*=0.40 and 1.00")
-    d.point(1, 52, 428, 416, "Below Tc* ≈ 0.515, LJ forms droplets and Cv_ex spikes from energy fluctuations.", size=14.5, h=64)
+    d.point(1, 52, 428, 416, "Below Tc* ≈ 0.46, LJ separates and Cv_ex spikes (at T* = 0.40 < Tt*, solid clusters).", size=14.5, h=64)
     d.point(2, 492, 428, 416, "Purely repulsive WCA shows no critical point: Cv_ex stays flat near ~0.25.", size=14.5, h=64)
 
     # B6: REAL DATA & LITERATURE
     d.new("bg_plain",
-          "Our simulations agree quantitatively with classical 2D liquid-state theory and experimental monolayer argon on graphite. "
-          "Hard disks follow Henderson up to eta = 0.613 well below Bernard and Krauth freezing at eta = 0.700, and WCA matches Barker-Henderson within 2.4 percent.",
+          "Our simulations agree quantitatively with 2D liquid-state benchmarks and experimental monolayer argon on graphite. "
+          "Hard disks match Kolafa and Rottner 2006 across the fluid branch, cross the Bernard and Krauth 2011 hexatic window, and track Liu 2021 in the solid, while WCA matches Barker-Henderson within 2.4 percent.",
           page_label="B6", backup=True)
     d.title("REAL DATA & LITERATURE", size=34)
     d.plot_card("p_literature_hd_wca.png", 66, 134, w=828, pad=8,
-                alt="Left: HD Z(eta) vs SPT and Henderson. Right: WCA P(T*) vs Barker-Henderson")
+                alt="Left: HD Z(eta) vs Kolafa & Rottner, Bernard & Krauth and Liu 2021. Right: WCA P(T*) vs Barker-Henderson")
     d.panel(52, 434, 856, 58, 0.30)
     d.text(68, 440, 824, 46,
-           "• Argon on graphite: Tc(exp) ≈ 55-60 K vs 2D LJ Tc* ≈ 0.515 → 61.7 K (ε/kB = 119.8 K).\r"
-           "• HD fluid-hexatic transition: ηf = 0.700 (Bernard & Krauth 2011), far above our η = 0.503.",
+           "• Argon on graphite: Tc(exp) ≈ 55-60 K vs full 2D LJ Tc* ≈ 0.515 → 61.7 K (truncated rc=2.5σ: 0.46).\r"
+           "• HD fluid (Kolafa & Rottner 2006) → hexatic 0.700-0.716 (Bernard & Krauth 2011) → solid (Liu 2021).",
            13.5, name="lit_note")
 
     # B7: 2D TAIL CORRECTIONS & HD FIT
@@ -550,6 +550,44 @@ def build(full, out, app=None):
         ["Q4", "HD: ΔU ∈ {0, ∞} cancels β = 1/T*", "Structure & Z depend only on η"],
     ]
     d.table(454, 136, 454, q_rows, (46, 204, 204), 68, size=13, name="table_q14", alt="Summary of assignment questions Q1 to Q4")
+
+    # B9: LJ ISOTHERMS & DILUTE VIRIAL LIMIT (X1 + X4)
+    d.new("bg_plain",
+          "Our extra campaign maps 54 state points along three LJ isotherms plus 18 dilute-gas checks. "
+          "At T* = 0.45 (just below Tc* = 0.46) a clear van der Waals loop appears, and in the dilute gas our virial pressure matches the exact full 2D LJ second virial coefficient B2 because analytical tail corrections are included in sampling.",
+          page_label="B9", backup=True)
+    d.title("LJ ISOTHERMS & DILUTE VIRIAL CHECK", size=32)
+    d.plot_card("x_isotermas.png", 44, 132, w=430, pad=8,
+                alt="LJ isotherms P*(rho*) at T*=0.45, 0.70 and 1.00 with coexistence zoom")
+    d.plot_card("x_gas_boltzmann.png", 488, 132, w=430, pad=8,
+                alt="Dilute gas g(r) vs exp(-beta u(r)) and Z(rho*) vs exact second virial coefficient B2")
+    d.point(1, 52, 430, 416, "T* = 0.45 < Tc* ≈ 0.46 shows a finite-size van der Waals loop and high-ρ solid branch.", size=14, h=58)
+    d.point(2, 492, 430, 416, "Dilute gas confirms g(r) → exp(-βu) and P_virial matches full 2D LJ B2(T*).", size=14, h=58)
+
+    # B10: HARD-DISK FULL EOS (X2)
+    d.new("bg_plain",
+          "After fixing the dense hard-disk initialization to a triangular lattice, we measured 18 densities from eta = 0.05 to 0.785. "
+          "Our MC compressibility factor matches Kolafa and Rottner 2006 in the fluid, crosses the Bernard and Krauth 2011 hexatic coexistence band, and follows Liu 2021 in the triangular solid.",
+          page_label="B10", backup=True)
+    d.title("HARD DISKS: FLUID TO 2D SOLID EOS", size=32)
+    d.plot_card("x_hd_eos.png", 52, 132, w=560, pad=8,
+                alt="Hard-disk compressibility factor Z(eta) from fluid through hexatic band to solid vs literature")
+    d.point(1, 630, 146, 278, "18 densities from η = 0.05 to 0.785 initialized on a triangular lattice.", size=15, h=86)
+    d.point(2, 630, 248, 278, "Fluid matches Kolafa & Rottner (2006): Z = 4.17 vs 4.16 at η = 0.503.", size=15, h=86)
+    d.point(3, 630, 350, 278, "Crosses Bernard & Krauth (2011) hexatic window into Liu (2021) solid EOS.", size=15, h=90)
+
+    # B11: MELTING/FREEZING RAMP & HYSTERESIS (X3 + VIDEO)
+    d.new("bg_plain",
+          "Heating from a triangular crystal and cooling from a liquid at rho* = 0.85 reveals a sharp melting-freezing hysteresis loop in both energy and hexatic order Psi6. "
+          "The movie shows our real 303-segment temperature ramp coloured by local hexatic order.",
+          page_label="B11", backup=True)
+    d.title("MELTING & FREEZING: HYSTERESIS RAMP", size=32)
+    d.plot_card("x_histeresis.png", 44, 130, w=430, h=274, pad=8,
+                alt="Heating vs cooling hysteresis loop in U*/N and |Psi6| at rho*=0.85")
+    d.video("fusion_congelacion.mp4", "poster_fc.jpg", 494, 130, 420, 236, "Temperature ramp animation coloured by local hexatic order |Psi6|")
+    d.text(494, 372, 420, 22, "303 MC segments (T*: 1.20 → 0.25 → 1.20), colour = |ψ₆|.", 12.5, align=2, color=SOFT_WHITE, name="cap_fc")
+    d.point(1, 52, 426, 416, "First-order-like hysteresis at ρ* = 0.85: crystal superheats, liquid supercools.", size=14, h=58)
+    d.point(2, 492, 426, 416, "Below Tt* ≈ 0.415, local hexatic order |ψ₆| jumps and polycrystal domains freeze.", size=14, h=58)
 
     d.save(out)
     return d
