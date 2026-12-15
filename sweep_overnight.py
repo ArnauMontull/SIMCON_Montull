@@ -90,6 +90,20 @@ def finish_progress() -> None:
         pass
 
 
+MIN_ACCEPTANCE = 0.05
+
+
+def write_initial_conf(job: dict, conf_path: Path) -> None:
+    """Configuracion inicial: copia de job['init_conf'] (cadenas de rampas) o red generada."""
+    if job.get("init_conf"):
+        shutil.copy2(job["init_conf"], conf_path)
+        return
+    make_conf.generate_conf(
+        natoms=int(job["N"]), rho_star=float(job["rho"]), sigma=SIGMA,
+        lattice=job.get("lattice", "square"), filename=str(conf_path), hard=job["pot"] == "HD",
+    )
+
+
 def run_single_sim(job: dict) -> tuple[str, bool, dict | str]:
     out_dir = Path(job["out_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -124,7 +138,7 @@ def run_single_sim(job: dict) -> tuple[str, bool, dict | str]:
         # Initial displacement guess in Angstrom
         deltax = min(1.5 if rho <= 0.7 else 0.5, box_A * 0.4)
         for _ in range(8):
-            make_conf.generate_conf(natoms=N, rho_star=rho, sigma=SIGMA, lattice=lattice, filename=str(conf_path))
+            write_initial_conf(job, conf_path)
             lj_path.write_text(
                 f"30000,10000\n{N}\n{T * EPSIL:.6f}d0\n{SIGMA}d0,{EPSIL}d0\n{deltax:.6f}d0\n{ipot}\n0,{iseed},{delg_target:.4f}d0\n",
                 encoding="utf-8",
@@ -144,7 +158,7 @@ def run_single_sim(job: dict) -> tuple[str, bool, dict | str]:
             deltax = max(0.05, min(deltax * factor, box_A * 0.45))
 
         nsamp = max(ncycl // 2500, 100)
-        make_conf.generate_conf(natoms=N, rho_star=rho, sigma=SIGMA, lattice=lattice, filename=str(conf_path))
+        write_initial_conf(job, conf_path)
         lj_path.write_text(
             f"{ncycl},{nsamp}\n{N}\n{T * EPSIL:.6f}d0\n{SIGMA}d0,{EPSIL}d0\n{deltax:.6f}d0\n{ipot}\n{nequil},{iseed},{delg_target:.4f}d0\n",
             encoding="utf-8",
@@ -157,6 +171,8 @@ def run_single_sim(job: dict) -> tuple[str, bool, dict | str]:
 
         (out_dir / "stdout.txt").write_text(r_prod.stdout, encoding="utf-8")
         vals = parse_stdout(r_prod.stdout)
+        if float(vals.get("acceptance", 0.0)) < MIN_ACCEPTANCE:
+            return (job["name"], False, f"aceptacion {vals.get('acceptance')} < {MIN_ACCEPTANCE}, delta={deltax:.4f} A")
         res = {
             "exp": job["exp"],
             "pot": pot,

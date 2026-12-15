@@ -438,13 +438,13 @@ def plots():
     axs[1].plot(tt, 0.64 * z_hd_use * tt, color=HD_C, lw=2.2, ls="-.", label=rf"Hard disks ($P^*={0.64*z_hd_use:.2f}\,T^*$)")
     axs[1].plot(tt, 0.64 * tt, color="#475569", ls=":", lw=2.0, label=r"Ideal gas ($\rho^* T^*$)")
     for ax in axs:
-        ax.axvline(0.515, color="#dc2626", ls="--", lw=1.6, alpha=0.85)
+        ax.axvline(0.46, color="#dc2626", ls="--", lw=1.6, alpha=0.85)
         ax.set_xlabel(r"$T^*$")
-    axs[0].text(0.60, 0.05, r"$T_c^*\approx 0.515$" + "\n(Smit & Frenkel)", color="#dc2626", fontsize=11.5, transform=axs[0].get_xaxis_transform())
-    axs[1].text(0.60, 0.42, r"$T_c^*$", color="#dc2626", fontsize=12.5, fontweight="bold", transform=axs[1].get_xaxis_transform())
+    axs[0].text(0.62, 0.04, r"$T_c^*\approx 0.46$" + "\n($r_c=2.5\\sigma$, Smit & Frenkel)", color="#dc2626", fontsize=11.0, transform=axs[0].get_xaxis_transform())
+    axs[1].text(0.56, 0.42, r"$T_c^*$", color="#dc2626", fontsize=12.5, fontweight="bold", transform=axs[1].get_xaxis_transform())
     axs[0].set(xlim=(0.2, 4.65), ylim=(-2.55, 1.45), ylabel=r"$\langle U^*\rangle/N$")
     axs[1].set(xlim=(0.0, 4.65), ylim=(-0.6, 12.6), ylabel=r"$\langle P^*\rangle$")
-    axs[0].legend(loc="upper left", bbox_to_anchor=(0.08, 0.98), fontsize=12)
+    axs[0].legend(loc="center right", bbox_to_anchor=(0.98, 0.58), fontsize=12)
     axs[1].legend(loc="upper left", fontsize=11.5)
     fig.tight_layout()
     save(fig, "p_UP")
@@ -540,7 +540,7 @@ def plots():
 
     # 9. p_phase_diagram (B3): 2D LJ schematic phase diagram (Smit & Frenkel 1991)
     fig, ax = plt.subplots(figsize=(6.4, 4.7))
-    tc, rhoc, tt_tr = 0.515, 0.355, 0.415
+    tc, rhoc, tt_tr = 0.46, 0.355, 0.415
     # Guggenheim-like 2D Ising binodal (beta = 1/8)
     t_bin = np.linspace(tt_tr, tc, 150)
     tau = np.maximum(0.0, 1.0 - t_bin / tc)
@@ -551,37 +551,41 @@ def plots():
     ax.fill(rho_dome, t_dome, color="#bfdbfe", alpha=0.55, label="L–V coexistence")
     ax.plot(rho_dome, t_dome, color=LJ_C, lw=2.4)
     ax.axhline(tt_tr, color="#475569", ls="-", lw=1.4)
-    ax.text(0.03, 0.27, rf"Triple line $T_t^*={tt_tr}$", fontsize=11.5, color="#475569")
+    ax.text(0.02, 0.23, rf"Triple line $T_t^*={tt_tr}$", fontsize=10.5, color="#475569")
     # Solid / melting region schematic (rho >= 0.85)
     t_sol = np.linspace(0.2, 2.2, 50)
     rho_sol = 0.83 + 0.065 * t_sol
     ax.fill_betweenx(t_sol, rho_sol, 1.08, color="#fde68a", alpha=0.5, label="2D Solid / Hexatic")
     ax.plot(rho_sol, t_sol, color="#d97706", lw=2.2)
     # Critical point & trajectory
-    ax.plot([rhoc], [tc], "*", color="#dc2626", ms=15, zorder=7, label=rf"Critical pt ($T_c^*={tc},\,\rho_c^*={rhoc}$)")
+    ax.plot([rhoc], [tc], "*", color="#dc2626", ms=15, zorder=7, label=rf"Critical pt ($T_c^*\approx{tc},\,\rho_c^*={rhoc}$)")
     # E1 trajectory
     ax.plot([0.64, 0.64], [0.35, 4.50], color="#0f172a", ls="--", lw=1.8, label=r"E1 scan ($\rho^*=0.64$)")
     for t_pt, lbl in ((1.0, "$T^*=1$"), (2.0, "$T^*=2$"), (4.0, "$T^*=4$")):
         ax.plot([0.64], [t_pt], "o", color=TEMP_C[int(t_pt)], ms=9.5, mec="white", mew=1.5, zorder=6)
         ax.text(0.67, t_pt - 0.06, lbl, color=TEMP_C[int(t_pt)], fontsize=12.5, fontweight="bold")
-    ax.annotate("L + V coexistence", xy=(0.32, 0.46), xytext=(0.14, 0.92),
-                arrowprops=dict(arrowstyle="->", color=LJ_C, lw=1.3), fontsize=12, fontweight="bold", color=LJ_C)
+    ax.annotate("L + V coexistence\n" + r"($r_c=2.5\sigma$)", xy=(0.35, 0.438), xytext=(0.14, 0.92),
+                arrowprops=dict(arrowstyle="->", color=LJ_C, lw=1.3), fontsize=11.5, fontweight="bold", color=LJ_C)
     ax.text(0.32, 2.55, "Supercritical\nhomogeneous fluid", ha="center", fontsize=13.5, fontweight="bold", color=INK)
     ax.text(0.95, 1.35, "Solid", ha="center", fontsize=12.5, fontweight="bold", color="#92400e", rotation=82)
     ax.set(xlim=(0.0, 1.06), ylim=(0.20, 4.65), xlabel=r"$\rho^*$", ylabel=r"$T^*$")
-    ax.legend(loc="upper left", fontsize=10.8)
+    ax.legend(loc="upper left", fontsize=10.2)
     fig.tight_layout()
     save(fig, "p_phase_diagram")
 
-    # 10. p_phases_3regimes (B4): 2x3 Gas (rho=0.10, T=1), Dense fluid (rho=0.64, T=1), 2D Solid (rho=0.98, T=0.45)
+    # 10. p_phases_3regimes (B4): 2x3 Gas (rho=0.10, T=1), Dense fluid (rho=0.64, T=1), 2D Solid (T=0.45)
+    x1_sol = ROOT / "runs_extra" / "X1_isotherms" / "T0.45" / "rho0.90"
+    if (x1_sol / "DONE.flag").exists():
+        sol_dir, sol_lab = x1_sol, r"2D Solid ($\rho^*=0.90, T^*=0.45$)"
+    else:
+        sol_dir, sol_lab = DEEP / "E4_phases" / "LJ_T0.45" / "rho0.92", r"2D Solid ($\rho^*=0.92, T^*=0.45$)"
     regimes = [
-        ("Gas", "LJ_T1.00\\rho0.10", r"Gas ($\rho^*=0.10, T^*=1$)", "#475569"),
-        ("Dense fluid", "LJ_T1.00\\rho0.64", r"Dense fluid ($\rho^*=0.64, T^*=1$)", LJ_C),
-        ("2D Solid", "LJ_T0.45\\rho0.98", r"2D Solid ($\rho^*=0.98, T^*=0.45$)", "#b45309"),
+        ("Gas", DEEP / "E4_phases" / "LJ_T1.00" / "rho0.10", r"Gas ($\rho^*=0.10, T^*=1$)", "#475569"),
+        ("Dense fluid", DEEP / "E4_phases" / "LJ_T1.00" / "rho0.64", r"Dense fluid ($\rho^*=0.64, T^*=1$)", LJ_C),
+        ("2D Solid", sol_dir, sol_lab, "#b45309"),
     ]
     fig, axs = plt.subplots(2, 3, figsize=(11.4, 6.6))
-    for j, (name, sub, label, col) in enumerate(regimes):
-        rdir = DEEP / "E4_phases" / sub
+    for j, (name, rdir, label, col) in enumerate(regimes):
         pts, box = load_conf_reduced(rdir)
         psi6g = compute_psi6_global(pts, box)
         ax_top, ax_bot = axs[0, j], axs[1, j]
@@ -602,7 +606,10 @@ def plots():
         if j > 0:
             ax_bot.set_ylabel("")
         if j == 2:
-            ax_bot.annotate("Split 2nd peak\n" + r"($\sqrt{3}a,\,2a$)", xy=(1.87, 2.47), xytext=(2.45, 4.4),
+            m2 = (rx > 1.70) & (rx < 2.20)
+            rx_m, gx_m = rx[m2], gx[m2]
+            idx_p = np.argmax(gx_m)
+            ax_bot.annotate("Split 2nd peak\n" + r"($\sqrt{3}a,\,2a$)", xy=(rx_m[idx_p], gx_m[idx_p]), xytext=(2.45, 4.4),
                             arrowprops=dict(arrowstyle="->", color="#dc2626", lw=1.3),
                             fontsize=11.5, color="#dc2626", fontweight="bold")
     fig.tight_layout()
@@ -625,15 +632,15 @@ def plots():
         ax_cv.plot(ts, cvs, "o-", color=c, ms=4.5, lw=2.3, label=lab)
         ax_gm.plot(ts, gms, "o-", color=c, ms=4.5, lw=2.3, label=lab)
     for ax in (ax_cv, ax_gm):
-        ax.axvline(0.515, color="#dc2626", ls="--", lw=1.5)
+        ax.axvline(0.46, color="#dc2626", ls="--", lw=1.5)
         ax.set_xlabel(r"$T^*$")
         ax.set_xlim(0.25, 4.6)
     ax_cv.set_ylabel(r"$C_v^{\mathrm{ex}}/(N k_B)$")
-    ax_cv.text(0.65, 3.6, r"$T_c^*\approx 0.515$" + "\n(Coexistence)", color="#dc2626", fontsize=11.5)
+    ax_cv.text(0.58, 3.6, r"$T_c^*\approx 0.46$" + "\n($r_c=2.5\\sigma$)", color="#dc2626", fontsize=11.5)
     ax_cv.legend(loc="upper right", fontsize=11.5)
     ax_gm.set_ylabel(r"$g_{\max}$ (1st peak)")
 
-    for ax, tstr, tit, col in ((ax_s1, "T0.40", r"LJ $T^*=0.40$ (droplets)", "#dc2626"),
+    for ax, tstr, tit, col in ((ax_s1, "T0.40", r"LJ $T^*=0.40$ (solid clusters, $<T_t^*$)", "#dc2626"),
                                 (ax_s2, "T1.00", r"LJ $T^*=1.00$ (homogeneous)", LJ_C)):
         pts, box = load_conf_reduced(DEEP / "E1_fine_T" / "LJ" / tstr)
         ax.scatter(pts[:, 0], pts[:, 1], s=10, color=col, alpha=0.85, edgecolors="none")
@@ -645,20 +652,43 @@ def plots():
 
     # 12. p_literature_hd_wca (B6): HD Z(eta) vs SPT/Henderson + WCA P(T*) vs Barker-Henderson
     fig, axs = plt.subplots(1, 2, figsize=(11.4, 4.2))
-    hd_e4 = sorted(filter_runs(runs, "E4_phases\\HD_T1.00\\"), key=lambda x: x["meta"]["rho"])
-    # Filter valid equilibrated fluid runs (avoid overlapping square-box artifacts at rho >= 0.85)
-    hd_valid = [x for x in hd_e4 if (x["meta"].get("acceptance") or 0) > 0.05 and x["g_metrics"].get("max_g_below_1", 0.0) == 0.0]
-    etas_sim = np.array([x["analytical"]["eta"] for x in hd_valid])
-    zq_sim = np.array([x["meta"].get("Z_quad") or x["g_metrics"].get("Z_exp") for x in hd_valid], float)
-    et_grid = np.linspace(0.02, 0.72, 200)
+    x2_rows = []
+    ms_path = ROOT / "runs_extra" / "master_summary.csv"
+    if ms_path.exists():
+        with ms_path.open(newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                if r.get("exp") == "X2" and r.get("acceptance") and float(r["acceptance"]) > 0.05 and r.get("Z_quad"):
+                    x2_rows.append(r)
+    if len(x2_rows) >= 10:
+        x2_rows.sort(key=lambda r: float(r["rho"]))
+        etas_sim = np.array([np.pi / 4.0 * float(r["rho"]) for r in x2_rows])
+        zq_sim = np.array([float(r["Z_quad"]) for r in x2_rows])
+    else:
+        hd_e4 = sorted(filter_runs(runs, "E4_phases\\HD_T1.00\\"), key=lambda x: x["meta"]["rho"])
+        # Filter valid equilibrated fluid runs (avoid overlapping square-box artifacts at rho >= 0.85)
+        hd_valid = [x for x in hd_e4 if (x["meta"].get("acceptance") or 0) > 0.05 and x["g_metrics"].get("max_g_below_1", 0.0) == 0.0]
+        etas_sim = np.array([x["analytical"]["eta"] for x in hd_valid])
+        zq_sim = np.array([x["meta"].get("Z_quad") or x["g_metrics"].get("Z_exp") for x in hd_valid], float)
+    et_grid = np.linspace(0.02, 0.705, 200)
+    e_sol = np.linspace(0.716, 0.75, 80)
+    eta_cp = np.pi / (2.0 * np.sqrt(3.0))
+    alpha = eta_cp / e_sol - 1.0
+    z_sol = 2.0 / alpha + 1.9 + alpha - 5.2 * alpha ** 2 + 114.48 * alpha ** 4
+    k_rho = np.array([0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.83, 0.84, 0.85, 0.86, 0.87])
+    k_eta = np.pi / 4.0 * k_rho
+    k_z = np.array([2.1514393, 2.4276680, 2.7601235, 3.1647878, 3.663691, 4.287926, 5.082362,
+                    6.113391, 7.476491, 8.494891, 8.866011, 9.245785, 9.621609, 9.96782])
+    axs[0].axvspan(0.700, 0.716, color="#fde68a", alpha=0.8, label=r"Fluid–hexatic (Bernard & Krauth 2011)")
     axs[0].plot(et_grid, 1.0 / (1.0 - et_grid) ** 2, color="#64748b", ls="--", lw=2.0, label="SPT (Helfand 1961)")
     axs[0].plot(et_grid, (1.0 + et_grid ** 2 / 8.0) / (1.0 - et_grid) ** 2, color=LJ_C, lw=2.4, label="Henderson (1975)")
+    axs[0].plot(e_sol, z_sol, color="#7c3aed", ls="-.", lw=2.2, label="Solid (Liu 2021)")
+    axs[0].plot(k_eta, k_z, "+", color="#0f172a", ms=7.5, mew=1.8, zorder=6, label="Kolafa & Rottner (2006)")
     axs[0].plot(etas_sim, zq_sim, "o", color=HD_C, ms=8.5, mec="white", mew=1.2, zorder=5, label=r"MC Hard disks ($Z_{\mathrm{quad}}$)")
-    axs[0].axvline(0.700, color="#dc2626", ls=":", lw=1.8, label=r"Fluid–hexatic $\eta_f=0.700$")
     axs[0].axvline(np.pi * 0.64 / 4.0, color=HD_C, ls=":", lw=1.3, alpha=0.6)
     axs[0].text(np.pi * 0.64 / 4.0 - 0.02, 7.6, r"Prod. $\eta=0.503$", ha="right", fontsize=11, color=HD_C)
-    axs[0].set(xlim=(0.0, 0.75), ylim=(0.8, 12.5), xlabel=r"Packing fraction $\eta=\pi\rho^*/4$", ylabel=r"$Z = P^*/(\rho^* T^*)$")
-    axs[0].legend(loc="upper left", fontsize=11)
+    y_top = max(16.5, float(np.max(zq_sim)) * 1.08) if len(zq_sim) else 16.5
+    axs[0].set(xlim=(0.0, 0.76), ylim=(0.8, y_top), xlabel=r"Packing fraction $\eta=\pi\rho^*/4$", ylabel=r"$Z = P^*/(\rho^* T^*)$")
+    axs[0].legend(loc="upper left", fontsize=9.8)
 
     ts_w = np.array([x["meta"]["T"] for x in e1_wca])
     ps_w = np.array([x["P_mean"] for x in e1_wca])

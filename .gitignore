@@ -10,4 +10,10 @@
 __pycache__/
 runs_deep/E*/
 runs_deep/_*/
+runs_extra/X*/
+runs_extra/PID.txt
+runs_extra/*.err
+anim/rampa_T/
+anim/out/*.mp4
+anim/out/check_fc_*.jpg
 presentacion/preview_slides/

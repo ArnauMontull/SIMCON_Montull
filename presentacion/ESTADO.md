@@ -18,3 +18,5 @@
 - Repasar Pregunta 1 en modo «enséñame» con `guia/respuestas_preguntas_1_4.md`.
 - Redactar el informe en `report/` después del 18/12 (fecha límite: **30/12**).
 - Hacer commit limpio en git (`UPC/SIMCON`) cuando Arnau confirme.
+- Canva (14/12/2026): https://www.canva.com/design/DAHduAsexgc/Ppvx10ZDJpvwBdwS9HH10A/edit (23 páginas; vídeos en 1, 4, 7, 9, 10, 12; faltan Neón y notas sin verificar)
+- (14/12 20:15) Simulaciones extra en `runs_extra/` (isotermas LJ, Z(eta) de discos duros, histéresis, B2) y bug de discos duros densos con aceptación 0 en `runs_deep/E4_phases/HD_*`. Relevo para Antigravity en `C:\LIFE_OS\RELEVO_AGY_NOCHE_14DIC.md`.
